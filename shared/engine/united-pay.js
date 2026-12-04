@@ -12,9 +12,13 @@
    against the contract; set the raise lever to 3% for 2027 or load the new rates on the sheet. */
 /* Per diem: paid for every hour away from base. A month's per diem = days away × 24 hours × 0.82 × $3.15 an hour,
    the planning formula United pilots use (0.82 is the share of the 24 hours that a day away pays per diem for).
-   Paid under an accountable plan, so it is not on the W-2: the plan counts it as tax-free cash. Held at $3.15. */
+   Paid under an accountable plan, so it is not on the W-2: the plan counts it as tax-free cash. The hourly rate is the
+   Profile tab's "Per diem rate an hour" (ualPerDiemRate), $3.15 when the sheet leaves it blank, and is held flat. */
 var UAL_PER_DIEM = {rate:3.15, hoursPerDay:24, share:.82};
-function ualPerDiem(daysPerMonth){ return Math.max(0, +daysPerMonth||0)*UAL_PER_DIEM.hoursPerDay*UAL_PER_DIEM.share*UAL_PER_DIEM.rate*12; }
+function ualPerDiem(daysPerMonth, rate){
+  const r = rate==null || !isFinite(rate) || rate<0 ? UAL_PER_DIEM.rate : rate;
+  return Math.max(0, +daysPerMonth||0)*UAL_PER_DIEM.hoursPerDay*UAL_PER_DIEM.share*r*12;
+}
 
 var UAL_PAY_DEFAULT = {
   effective: "2026-01-01",

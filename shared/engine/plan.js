@@ -62,6 +62,7 @@ function buildHousehold(D){
       raise: pct(p.ualRaise, .025),
       lastYear: num(p.ualLastYear, by+UAL_MANDATORY_AGE),
       days: num(p.ualDays, 17),
+      perDiemRate: num(p.ualPerDiemRate, UAL_PER_DIEM.rate),
       er: pct(p.er401k, .18)
     },
     k401: {pre: num(p.preTax401k, 0), roth: num(p.roth401k, 0), aft: num(p.afterTax401k, 0), erRoth: yes(p.erRoth)},
@@ -330,7 +331,7 @@ function unitedPay(y){
   const scale = y > NOW_YEAR && HH.ual.days>0 ? S.days/HH.ual.days : 1, proj = r.pay*scale;
   /* Per diem follows the days away the pay uses: the Profile's this year, the lever's after. A typed-in pay figure
      replaces only the pay, so per diem is still added on top of it. */
-  const perDiem = ualPerDiem(y > NOW_YEAR ? S.days : HH.ual.days);
+  const perDiem = ualPerDiem(y > NOW_YEAR ? S.days : HH.ual.days, HH.ual.perDiemRate);
   /* A figure the pilot typed in for a year they fly replaces the projection outright: no raise, no days scaling. */
   const o = payOverFor(y);
   if(o!=null) return Object.assign({}, r, {pay:o, proj, over:true, on:true, perDiem, daysAway:12*S.days});
