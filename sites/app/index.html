@@ -477,7 +477,7 @@ function drawTax(){
   $("taxYearO").textContent=S.year;
   const r=rowFor(S.year, PROJ), F=r.fed, St=r.state;
   drawPayOver(r);
-  const gross=r.united+r.mil+r.ss+r.other+r.div+r.interest+r.rmd+r.va;
+  const gross=r.united+r.perDiem+r.mil+r.ss+r.other+r.div+r.interest+r.rmd+r.va;
   $("taxStats").innerHTML=[
     `<div class="target"><b>${fmtK(r.tax)}</b><span>Total income tax ${S.year}</span></div>`,
     `<div><b>${fmtP(r.tax/Math.max(1,gross))}</b><span>Effective tax rate</span><span class="s">federal + state tax ÷ all income, incl. tax-free</span></div>`,
@@ -490,6 +490,7 @@ function drawTax(){
     r.muni>1?taxLine("Municipal bond interest", fmt$(r.muni)+" tax-free","sub"):"",
     r.div-r.qd-r.nonqd-r.muni>1?taxLine("MLP distributions (return of capital)", fmt$(r.div-r.qd-r.nonqd-r.muni)+" deferred","sub"):"",
     r.va?taxLine("VA disability (excluded)", "tax-free","sub"):"",
+    r.perDiem?taxLine("Per diem (not on the W-2)", fmt$(r.perDiem)+" tax-free","sub"):"",
     taxLine("AGI", F.agi,"tot"),
     taxLine(F.useItem?"Itemized deductions":"Standard deduction", -F.ded), F.useItem?taxLine(`SALT (cap ${fmtK(F.saltCap)})`, F.salt,"sub"):"", F.useItem&&r.mortInt?taxLine("Mortgage interest", r.mortInt,"sub"):"", F.senior?taxLine("Senior deduction (OBBBA)", -F.senior):"",
     taxLine("Taxable income", F.ti,"tot"),
@@ -539,7 +540,7 @@ function drawPlanBody(){
   const rows=PROJ.rows.filter(r=>r.y<=S.horizon);
   $("planChart").innerHTML=lineChart({xs:rows.map(r=>r.y), label:"Projected wealth", series:[{pts:rows.map(r=>[r.y,r.total])},{pts:rows.map(r=>[r.y,r.real]),color:"var(--faint)",dash:1,w:1.5}]});
   $("planT").innerHTML=`<thead><tr><th>Year</th><th class="n">Age</th><th class="n">Airline</th><th class="n">Other</th><th class="n">Tax</th><th class="n">Spend</th><th class="n">Saved / drawn</th><th class="n">Investable</th></tr></thead><tbody>`+
-    rows.map(r=>`<tr><td>${r.y}</td><td class="n">${r.age}</td><td class="n">${r.united?fmtK(r.united)+(r.seat?" "+r.seat:"")+(r.payOver?" ✎":""):"–"}</td><td class="n">${fmtK(r.mil+r.va+r.ss+r.other+r.rmd)}</td><td class="n">${fmtK(r.tax)}</td><td class="n">${fmtK(r.spend)}</td><td class="n ${r.flow<0?"neg":"pos"}">${fmtK(r.flow)}</td><td class="n">${fmtK(r.total)}</td></tr>`).join("")+`</tbody>`;
+    rows.map(r=>`<tr><td>${r.y}</td><td class="n">${r.age}</td><td class="n">${r.united?fmtK(r.united+r.perDiem)+(r.seat?" "+r.seat:"")+(r.payOver?" ✎":""):"–"}</td><td class="n">${fmtK(r.mil+r.va+r.ss+r.other+r.rmd)}</td><td class="n">${fmtK(r.tax)}</td><td class="n">${fmtK(r.spend)}</td><td class="n ${r.flow<0?"neg":"pos"}">${fmtK(r.flow)}</td><td class="n">${fmtK(r.total)}</td></tr>`).join("")+`</tbody>`;
 }
 
 /* ---------- AIRLINE PAY, TYPED IN ----------
@@ -608,25 +609,25 @@ function careerChanged(k){
 function drawCareerBody(){
   const last=Math.min(S.lastFly, HH.birthYear+UAL_MANDATORY_AGE);
   const rows=PROJ.rows.filter(r=>r.y>=NOW_YEAR && r.y<=last && r.united>0);
-  const r0=rows[0], tot=sum(rows,r=>r.united), awayDays=Math.max(0,last-NOW_YEAR)*12*S.days;
+  const r0=rows[0], tot=sum(rows,r=>r.united), totPD=sum(rows,r=>r.perDiem), awayDays=Math.max(0,last-NOW_YEAR)*12*S.days;
   const caYears=rows.filter(r=>r.seat==="CA").length;
   $("careerStats").innerHTML=[
     ["money", r0?fmtK(r0.united):"–", `Airline pay ${NOW_YEAR}`, r0?`${r0.seat==="CA"?"Captain":"First Officer"}, ${esc(r0.fleet||HH.ual.fleet)}`:""],
-    ["money", fmtK(tot), "Airline pay to the end", `${NOW_YEAR}–${last}, future dollars`],
+    ["money", fmtK(tot), "Airline pay to the end", `${NOW_YEAR}–${last}, future dollars, plus ${fmtK(totPD)} per diem`],
     ["", String(caYears), "Years as Captain", rows.length?`of ${rows.length} flying`:""],
     ["time", awayDays.toLocaleString(), "Days away from home", `from Jan ${NOW_YEAR+1}`]
   ].map(([c,b,l,sub])=>`<div class="${c}"><b>${b}</b><span>${l}</span>${sub?`<span class="s">${sub}</span>`:""}</div>`).join("");
   const nOver=rows.filter(r=>r.payOver).length;
-  $("careerT").innerHTML=`<thead><tr><th>Year</th><th class="n">Age</th><th>Seat</th><th>Fleet</th><th class="n">Step</th><th class="n">Rate</th><th class="n">Projected</th><th class="n">Your pay</th></tr></thead><tbody>`
+  $("careerT").innerHTML=`<thead><tr><th>Year</th><th class="n">Age</th><th>Seat</th><th>Fleet</th><th class="n">Step</th><th class="n">Rate</th><th class="n">Projected</th><th class="n">Your pay</th><th class="n">Per diem</th></tr></thead><tbody>`
     + rows.map(r=>`<tr${r.y===S.upgradeYear?' class="grp"':''}><td>${r.y}</td><td class="n">${r.age}</td><td>${r.seat==="CA"?"Captain":"FO"}</td><td>${esc(r.fleet||"")}</td><td class="n">${r.step||""}</td><td class="n">${r.rate?fmt$(r.rate):""}</td><td class="n${r.payOver?" mute":""}">${fmtK(r.unitedProj)}</td>`
-      + `<td class="n"><input type="text" class="payc" data-y="${r.y}" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="same" value="${r.payOver?payMoney(r.united):""}" aria-label="Your airline pay ${r.y}"></td></tr>`).join("")
-    + `<tr class="tot"><td colspan="7">Total the plan uses</td><td class="n">${fmtK(tot)}</td></tr></tbody>`;
+      + `<td class="n"><input type="text" class="payc" data-y="${r.y}" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="same" value="${r.payOver?payMoney(r.united):""}" aria-label="Your airline pay ${r.y}"></td><td class="n">${fmtK(r.perDiem)}</td></tr>`).join("")
+    + `<tr class="tot"><td colspan="7">Total the plan uses</td><td class="n">${fmtK(tot)}</td><td class="n">${fmtK(totPD)}</td></tr></tbody>`;
   $("careerT").querySelectorAll("input.payc").forEach(el=>{
     el.addEventListener("change", ()=>{ applyPay(+el.dataset.y, el.value); drawCareerBody(); });
     el.addEventListener("keydown", e=>{ if(e.key==="Enter") el.blur(); });
   });
   $("btnClearPay").hidden=!nOver;
-  $("careerNote").textContent = `Pay is the ${(HH.ual.hours||85)} credit hours a month on your Profile at the pay table's rate for the seat, fleet and longevity step, raised ${fmtP(S.raise)} a year after 2026, and scaled by ${S.days} days away against the ${HH.ual.days} on your Profile. Longevity carries over a seat or fleet change. The highlighted row is the change year. Type a figure under Your pay to use your own number for a year instead of the projection (gross, before 401(k)); leave it blank to keep the projection.`;
+  $("careerNote").textContent = `Pay is the ${(HH.ual.hours||85)} credit hours a month on your Profile at the pay table's rate for the seat, fleet and longevity step, raised ${fmtP(S.raise)} a year after 2026, and scaled by ${S.days} days away against the ${HH.ual.days} on your Profile. Longevity carries over a seat or fleet change. The highlighted row is the change year. Type a figure under Your pay to use your own number for a year instead of the projection (gross, before 401(k)); leave it blank to keep the projection. Per diem is days away × 24 hours × 0.82 × $${UAL_PER_DIEM.rate.toFixed(2)} an hour, every month, on top of pay (including pay you type in); it isn't on the W-2, so it is counted as tax-free cash.`;
 }
 $("btnClearPay").addEventListener("click", ()=>{
   Object.keys(PAY_OVER).forEach(y=>setPayOver(y, null)); recompute(); drawCareerBody(); toast("Airline pay is back to the projection for every year.");

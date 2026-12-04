@@ -13,7 +13,7 @@ function engine() {
   const ctx = { console };
   vm.createContext(ctx);
   vm.runInContext(FILES.map(f => fs.readFileSync(path.join(ROOT, 'shared/engine', f), 'utf8')).join('\n') +
-    '\n;globalThis.E={buildBook,project,bookAttribution,mortgageIntFor,get NOW_YEAR(){return NOW_YEAR},netWorth,fedTax,stateTax,returnFor,fedAgi,ualYearPay,loadData,project,mcPaths,mcJob,bookTotals,get S(){return S},get PAY_OVER(){return PAY_OVER},get HH(){return HH},eduPlan,goalsIn,SAMPLE,STATES,FED,plan401,limits};', ctx);
+    '\n;globalThis.E={buildBook,project,bookAttribution,mortgageIntFor,get NOW_YEAR(){return NOW_YEAR},netWorth,fedTax,stateTax,returnFor,fedAgi,ualYearPay,loadData,project,mcPaths,mcJob,bookTotals,get S(){return S},ualPerDiem,get UAL_PER_DIEM(){return UAL_PER_DIEM},get PAY_OVER(){return PAY_OVER},get HH(){return HH},eduPlan,goalsIn,SAMPLE,STATES,FED,plan401,limits};', ctx);
   return ctx.E;
 }
 const near = (a, b, tol = 0.5) => assert.ok(Math.abs(a - b) <= tol, `${a} vs ${b}`);
@@ -445,6 +445,36 @@ test('airline pay typed in replaces the projection for that year only, and flows
   /* Cleared, the projection comes back */
   delete E.PAY_OVER[2027];
   near(at(E.project(), 2027).united, proj27);
+});
+
+test('per diem: days away × 24 × 0.82 × $3.15 a month, tax-free cash on top of pay, and on top of a typed-in figure', () => {
+  const E = engine();
+  E.loadData(E.SAMPLE);
+  /* 15 days a month: 15 × 24 = 360 hours × 0.82 = 295.2 × $3.15 = $929.88 a month, × 12 = $11,158.56 a year */
+  near(E.ualPerDiem(15), 11158.56, 0.01);
+  const at = (P, y) => P.rows.find(r => r.y === y);
+  const d = E.HH.ual.days;
+  const base = E.project(), r = at(base, 2028);
+  near(r.perDiem, d * 24 * 0.82 * 3.15 * 12, 0.01);
+  /* Not on the W-2: with per diem switched off the year's AGI and tax are the same, and the first year's
+     saving is exactly one year of per diem smaller (2026: Profile days; nothing earlier to compound). */
+  const rate = E.UAL_PER_DIEM.rate; E.UAL_PER_DIEM.rate = 0;
+  const none = E.project(); E.UAL_PER_DIEM.rate = rate;
+  near(at(none, 2026).fed.agi, at(base, 2026).fed.agi, 0.01);
+  near(at(none, 2026).tax, at(base, 2026).tax, 0.01);
+  near(at(base, 2026).flow - at(none, 2026).flow, d * 24 * 0.82 * 3.15 * 12, 1);
+  /* Days lever: 2 more days a month adds 2 × 24 × 0.82 × 3.15 × 12 = $1,487.81 a year from next year on */
+  E.S.days = d + 2;
+  near(at(E.project(), 2028).perDiem - r.perDiem, 1487.808, 0.01);
+  E.S.days = d;
+  /* A typed-in pay figure keeps the per diem */
+  E.PAY_OVER[2028] = 150000;
+  const o = at(E.project(), 2028);
+  assert.equal(o.united, 150000);
+  near(o.perDiem, r.perDiem, 0.01);
+  delete E.PAY_OVER[2028];
+  /* No per diem after the last year flying */
+  assert.equal(at(base, E.S.lastFly + 1).perDiem, 0);
 });
 
 test('every page builds', () => {

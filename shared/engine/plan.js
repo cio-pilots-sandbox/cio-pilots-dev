@@ -323,15 +323,18 @@ var spouseAlive = y => HH.married && y <= HH.spouseBirthYear+HH.lifeSpouse;
 var colaIdx = y => Math.pow(1+S.cola, Math.max(0, y-NOW_YEAR));
 var inflIdx = y => Math.pow(1+S.infl, Math.max(0, y-NOW_YEAR));
 function unitedPay(y){
-  if(!youAlive(y) || y > Math.min(S.lastFly, HH.birthYear+UAL_MANDATORY_AGE)) return {pay:0, on:false};
+  if(!youAlive(y) || y > Math.min(S.lastFly, HH.birthYear+UAL_MANDATORY_AGE)) return {pay:0, perDiem:0, on:false};
   const p = Object.assign({}, HH.ual, {raise:S.raise, upgradeYear:S.upgradeYear && S.upgradeYear<9999 ? S.upgradeYear : null,
     changeSeat: S.changeSeat || HH.ual.changeSeat, upgradeFleet: S.changeFleet || HH.ual.upgradeFleet});
   const r = ualYearPay(y, p);
   const scale = y > NOW_YEAR && HH.ual.days>0 ? S.days/HH.ual.days : 1, proj = r.pay*scale;
+  /* Per diem follows the days away the pay uses: the Profile's this year, the lever's after. A typed-in pay figure
+     replaces only the pay, so per diem is still added on top of it. */
+  const perDiem = ualPerDiem(y > NOW_YEAR ? S.days : HH.ual.days);
   /* A figure the pilot typed in for a year they fly replaces the projection outright: no raise, no days scaling. */
   const o = payOverFor(y);
-  if(o!=null) return Object.assign({}, r, {pay:o, proj, over:true, on:true, daysAway:12*S.days});
-  return Object.assign({}, r, {pay:proj, proj, over:false, on:r.pay>0, daysAway:12*S.days});
+  if(o!=null) return Object.assign({}, r, {pay:o, proj, over:true, on:true, perDiem, daysAway:12*S.days});
+  return Object.assign({}, r, {pay:proj, proj, over:false, on:r.pay>0, perDiem:r.pay>0?perDiem:0, daysAway:12*S.days});
 }
 function payOverFor(y){ const v=PAY_OVER && PAY_OVER[y]; return typeof v==="number" && isFinite(v) && v>=0 ? v : null; }
 function ssFactor(a){
@@ -493,7 +496,7 @@ function project(over){
       const spend = S.spend*inflIdx(y) + (a<65 ? HH.health*inflIdx(y) : 0) + G.port + G.cash + E.short;
       const c529tot=E.contrib;
       /* take-home: pay less deferrals, plus pension, VA, SS, other cash, portfolio income */
-      const takeHome = U.pay - P.pre - P.roth - P.aft + P.mbca + M.pay + M.va + O.mil + O.va + O.wages + O.se + O.pension + O.rental + O.taxable + O.taxFree + ss + rmd;
+      const takeHome = U.perDiem + U.pay - P.pre - P.roth - P.aft + P.mbca + M.pay + M.va + O.mil + O.va + O.wages + O.se + O.pension + O.rental + O.taxable + O.taxFree + ss + rmd;
       let need, extraGain=0, sale=0, fromPre=0, R;
       for(let it=0; it<10; it++){
         R=returnFor(Object.assign({}, base, {ltcg:turnoverGain+extraGain, iraDist:rmd+fromPre}), y, S.infl);
@@ -535,7 +538,7 @@ function project(over){
       tx *= 1+priceRet; pre *= g; roth *= g;
       edu = E.pots;
       const total = tx+pre+roth+cash;
-      rows.push({y, age:a, spouseAge:spouseAge(y), mortInt:base.itemized.mortgageInt, qd, nonqd, muni, muniIn, united:U.pay, unitedProj:U.proj||0, payOver:!!U.over, seat:U.seat, fleet:U.fleet, step:U.step, rate:U.rate, days:U.on?12*S.days:0,
+      rows.push({y, age:a, spouseAge:spouseAge(y), mortInt:base.itemized.mortgageInt, qd, nonqd, muni, muniIn, united:U.pay, unitedProj:U.proj||0, payOver:!!U.over, perDiem:U.perDiem||0, seat:U.seat, fleet:U.fleet, step:U.step, rate:U.rate, days:U.on?12*S.days:0,
         k401:P, mil:M.pay+O.mil, va:M.va+O.va, ss, other:O.wages+O.se+O.pension+O.rental+O.taxable+O.taxFree, rmd,
         div, interest, spend, goals:G, fed:R.fed, state:R.state, tax:R.total, agi:R.agi, flow, sold, fromCash, fromPre, fromRoth,
         tx, cb, pre, roth, cash, edu, total, real: total/inflIdx(y), netOut: need+fromPre+rmd, portTax, drag: pool0>0 ? portTax/pool0 : 0, contrib: P.pre+P.roth+P.aft+P.er});
