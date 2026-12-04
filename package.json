@@ -1,0 +1,13 @@
+{
+  "name": "cio-public",
+  "private": true,
+  "type": "module",
+  "description": "CIO for United pilots — portfolio, tax and retirement planning PWA fed by each pilot's own Google Sheet.",
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check-secrets.mjs",
+    "test": "node scripts/check-secrets.mjs && node --test tests/*.test.mjs"
+  }
+}

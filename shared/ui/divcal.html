@@ -1,0 +1,28 @@
+<section id="divcal">
+  <h2 id="dcTitle">Dividends</h2>
+  <p class="lede" id="dcLede"></p>
+  <div class="stats" id="dcStats"></div>
+
+  <h3>Taxable accounts by tax character</h3>
+  <div class="dc-bars" id="dcChar"></div>
+
+  <h3 id="dcChartH">By month</h3>
+  <div class="dc-legend" id="dcLegend"></div>
+  <div class="dc-chart" id="dcChart"><div class="dc-tip" id="dcTip"></div></div>
+
+  <details class="dc" id="dcMonthsBox">
+    <summary><span>Month-by-month schedule</span><span class="m" id="dcMonthsSum"></span></summary>
+    <div class="in">
+      <p class="note">Tap a month to see which holdings pay in it. Payments are split evenly across each holding's pay months.</p>
+      <table id="dcMonths"></table>
+    </div>
+  </details>
+
+  <details class="dc">
+    <summary><span>By holding</span><span class="m" id="dcPayersSum"></span></summary>
+    <div class="in"><table id="dcPayers"></table></div>
+  </details>
+
+  <div id="dcFlags"></div>
+  <p class="note" id="dcProv"></p>
+</section>

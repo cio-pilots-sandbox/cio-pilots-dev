@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141a17">
+<title>Monte Carlo — CIO for pilots</title>
+<link rel="icon" href="../app/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/*@@include ui/base.css@@*/
+.prog{height:6px;background:var(--tile);border-radius:3px;overflow:hidden;width:160px}
+.prog i{display:block;height:100%;width:0;background:var(--blue)}
+</style>
+</head>
+<body>
+<header class="top" id="hdr"></header>
+<main class="wrap">
+  <div id="banner"></div>
+  <h2>Monte Carlo</h2>
+  <p class="lede">Thousands of possible markets run through your whole plan — airline pay, military and other income, taxes in your state, goals and spending — to the end of the plan. Returns are correlated across asset classes, so a bad year for U.S. stocks is usually a bad year for international stocks too.</p>
+  <div class="panel levers" id="levers"></div>
+  <div class="acts"><button class="primary" id="run">Run</button><button id="safe">Find safe spending</button>
+    <div class="prog" aria-hidden="true"><i id="bar"></i></div><span class="note" id="msg"></span></div>
+  <div class="stats" id="stats"></div>
+  <div class="panel"><div class="chart" id="fan"></div>
+    <p class="note">Shaded: 10th to 90th percentile of investable wealth, in future dollars. Line: median. Dashed: the straight-line projection at the expected return.</p></div>
+  <h3>Percentiles by year</h3>
+  <div class="scroll"><table id="pT"></table></div>
+  <h3>Assumptions</h3>
+  <div class="scroll"><table id="aT"></table></div>
+  <p class="note">Each year's withdrawal is the plan's spending plus tax minus income, so a tax-heavy withdrawal year costs more than its spending. The model is annual and lognormal; it does not model sequence of contributions within a year, and its expected returns are assumptions, not forecasts.</p>
+</main>
+<script>
+/*@@include rules-federal.js@@*/
+/*@@include rules-states.js@@*/
+/*@@include united-pay.js@@*/
+/*@@include tax.js@@*/
+/*@@include plan.js@@*/
+/*@@include monte-carlo.js@@*/
+/*@@include sample.js@@*/
+/*@@include ui/common.js@@*/
+var LAST=null;
+bootData();
+if(!S.paths) S.paths=3000;
+$("hdr").innerHTML=pageHeader("mc"); mountNav("more", null, "mc"); $("banner").innerHTML=sampleBanner();
+const y=NOW_YEAR, ret=HH.birthYear+UAL_MANDATORY_AGE;
+$("levers").innerHTML=[
+  leverRow("spend","Household spending (today's $)",50000,500000,5000,"$"),
+  leverRow("lastFly","Last year flying",y-1,ret,1,"y"),
+  leverRow("days","Days away a month",8,20,1,"d"),
+  leverRow("eqRet","Stock return (price, a year)",.03,.10,.005,"%"),
+  leverRow("infl","Inflation",.01,.05,.0025,"%"),
+  leverRow("horizon","Report wealth in",y+1,HH.planEnd,1,"y"),
+  leverRow("paths","Paths",1000,10000,1000,"n")].join("");
+function run(){
+  $("msg").textContent="Running…"; $("bar").style.width="0";
+  const job=mcJob({paths:S.paths});
+  mcAsync(job, p=>{ $("bar").style.width=(p*100)+"%"; }).then(res=>{
+    $("bar").style.width="100%"; LAST=res; paint(job, res); $("msg").textContent=`${S.paths.toLocaleString()} paths, ${job.draws.length} years.`;
+  }).catch(e=>{ $("msg").textContent=e.message; });
+}
+function paint(job, res){
+  const P=project(), yrs=P.rows.map(r=>r.y).slice(0, res.band.length);
+  const hi=res.band.findIndex((b,i)=>yrs[i]===S.horizon), H=res.band[Math.max(0,hi)];
+  $("stats").innerHTML=[
+    `<div class="money"><b>${fmtP(1-res.dead,0)}</b><span>Money lasts to ${HH.planEnd}</span></div>`,
+    `<div class="money"><b>${fmtK(H.med)}</b><span>Median in ${S.horizon}</span></div>`,
+    `<div><b>${fmtK(H.p10)}</b><span>Bad case (10th pct) ${S.horizon}</span></div>`,
+    `<div><b>${fmtK(res.med)}</b><span>Median at ${HH.planEnd}</span></div>`,
+    `<div class="target"><b>${fmtP(job.er)}</b><span>Expected return</span></div>`,
+    `<div class="target"><b>${fmtP(job.vol)}</b><span>Volatility (correlated)</span></div>`,
+    `<div><b>${fmtK(job.tot)}</b><span>Investable today</span></div>`,
+    `<div class="time"><b>${S.lastFly}</b><span>Last year flying</span></div>`].join("");
+  const n=Math.min(res.band.length, yrs.length);
+  $("fan").innerHTML=lineChart({xs:yrs.slice(0,n), label:"Monte Carlo fan", band:res.band.slice(0,n).map((b,i)=>({x:yrs[i],lo:b.p10,hi:b.p90})),
+    series:[{pts:res.band.slice(0,n).map((b,i)=>[yrs[i],b.med])},{pts:P.rows.slice(0,n).map(r=>[r.y,r.total]),color:"var(--blue)",dash:1,w:1.5}],
+    marks:[{x:S.lastFly,label:"stop flying"}]});
+  let h=`<thead><tr><th>Year</th><th class="n">Age</th><th class="n">10th</th><th class="n">25th</th><th class="n">Median</th><th class="n">75th</th><th class="n">90th</th></tr></thead><tbody>`;
+  res.band.forEach((b,i)=>{ if(i>=yrs.length) return; if(i%5 && yrs[i]!==S.horizon && i!==res.band.length-1) return;
+    h+=`<tr><td>${yrs[i]}</td><td class="n">${yrs[i]-HH.birthYear}</td><td class="n">${fmtK(b.p10)}</td><td class="n">${fmtK(b.p25)}</td><td class="n">${fmtK(b.med)}</td><td class="n">${fmtK(b.p75)}</td><td class="n">${fmtK(b.p90)}</td></tr>`; });
+  $("pT").innerHTML=h+"</tbody>";
+  const A=allocation();
+  $("aT").innerHTML=`<thead><tr><th>Class</th><th class="n">Weight</th><th class="n">Expected return</th><th class="n">Volatility</th></tr></thead><tbody>`+
+    MCK.filter(k=>A.w[k]>0).map(k=>`<tr><td>${CLASS_LABEL[k]}</td><td class="n">${fmtP(A.w[k])}</td><td class="n">${fmtP(expRet(k))}</td><td class="n">${fmtP(MCVOL[k])}</td></tr>`).join("")+"</tbody>";
+}
+$("run").onclick=run;
+$("safe").onclick=()=>{ $("msg").textContent="Searching…"; setTimeout(()=>{
+  const a=safeSpend(.10,null,800), b=safeSpend(.05,null,800);
+  $("msg").innerHTML=`Safe spending (today's $): <b>${fmtK(a)}</b> a year (<b>${fmtK(a/12)}</b> a month) at 90% confidence, <b>${fmtK(b)}</b> a year (<b>${fmtK(b/12)}</b> a month) at 95%.`; },30); };
+run();
+</script>
+</body>
+</html>

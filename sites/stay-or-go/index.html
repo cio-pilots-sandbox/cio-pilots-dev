@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141a17">
+<title>Stay or go — CIO for pilots</title>
+<link rel="icon" href="../app/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/*@@include ui/base.css@@*/
+.kid{display:grid;grid-template-columns:70px minmax(0,1fr) 150px;gap:10px;align-items:center;font-size:13.5px;margin:6px 0}
+.kid .trk{height:14px;background:var(--tile);border-radius:4px;position:relative;overflow:hidden}
+.kid .trk i{position:absolute;inset:0 auto 0 0;background:var(--time)}
+.sgc{position:relative;width:100%;min-height:230px}
+.sgc svg{display:block;width:100%;height:auto}
+.sgc .gl{stroke:var(--rule);stroke-width:1}
+.sgc .ax{fill:var(--mute);font-family:var(--body)}
+.lg{display:flex;flex-wrap:wrap;gap:16px;margin:4px 0 8px;font-size:12.5px;color:var(--mute)}
+.lg span{display:flex;align-items:center;gap:6px}
+.lg .sw{width:16px;height:0;border-top:2px solid}
+.lg .dia{width:9px;height:9px;transform:rotate(45deg);background:var(--time)}
+.pbar{display:inline-block;width:110px;height:6px;background:var(--tile);border-radius:3px;overflow:hidden;vertical-align:middle;margin-right:8px}
+.pbar i{display:block;height:100%;background:var(--blue)}
+</style>
+</head>
+<body>
+<header class="top" id="hdr"></header>
+<main class="wrap">
+  <div id="banner"></div>
+  <h2>Stay or go</h2>
+  <p class="lede">Every extra year flying adds money and takes days away from home. Each point runs your whole plan through the Monte Carlo with a different last year flying, so you can see what another year really buys.</p>
+  <div class="panel levers" id="levers"></div>
+  <div class="panel levers">
+    <div class="lv"><label for="sgDays">Days away each month</label><input type="range" id="sgDays" min="8" max="18" step="1"><output id="sgDaysO"></output></div>
+    <div class="lv"><label for="sgLast">Last year flying</label><input type="range" id="sgLast" step="1"><output id="sgLastO"></output></div>
+    <div class="acts"><button id="sgUse">Use these as my levers</button><span class="note" id="msg" aria-live="polite"></span></div>
+  </div>
+  <div class="stats" id="tiles"></div>
+  <div class="panel">
+    <div class="acts" style="margin-top:0"><span class="seg" id="metric" role="group" aria-label="What the chart shows">
+      <button data-m="ok" class="on">Chance it lasts</button><button data-m="med">Median at horizon</button><button data-m="safe">Safe spending</button></span></div>
+    <h3 id="cap" style="margin-top:12px"></h3>
+    <div class="lg" id="lg"></div>
+    <div class="sgc" id="chart" role="img" aria-label="Stay or go by last year flying"></div>
+    <p class="note" id="chartNote"></p>
+  </div>
+  <h3>Days away while the kids are home</h3>
+  <p class="lede" id="kidLede"></p>
+  <div id="kids"></div>
+  <h3>How this works</h3>
+  <ul class="note">
+    <li>The chart runs from leaving now to the year you turn 65, the airline's mandatory retirement age. Each point on the chart runs your whole plan with a different last year flying, at the days a month you've set, through the Monte Carlo. The dashed line is the days a month on your Profile tab.</li>
+    <li>Pay follows your fleet, seat, date of hire and any seat or fleet change on your Profile, scaled by days away against the days on your Profile tab. A lighter line is paid pro rata.</li>
+    <li>"Chance it lasts" is the share of 800 correlated paths that never run out before the end of the plan. "Safe spending" is the most you could spend a year (today's dollars) and keep that chance at 90%.</li>
+    <li>Kid-days counts the days you'd be away on trips while each child is under 18.</li>
+  </ul>
+</main>
+<script>
+/*@@include rules-federal.js@@*/
+/*@@include rules-states.js@@*/
+/*@@include united-pay.js@@*/
+/*@@include tax.js@@*/
+/*@@include plan.js@@*/
+/*@@include monte-carlo.js@@*/
+/*@@include sample.js@@*/
+/*@@include ui/common.js@@*/
+bootData();
+$("hdr").innerHTML=pageHeader("stay"); mountNav("more", null, "stay"); $("banner").innerHTML=sampleBanner();
+/* Stay or go. Two sliders of its own (days a month, last year flying) and a line chart by last year flying of
+   one measure at a time. Figures are kept per days-a-month line and thrown away when a lever above changes.
+   Safe spending is the slow one: it is worked out for the selected point always, and for the whole line only
+   when the chart shows it. The sliders don't move your levers unless you tap "Use these as my levers". */
+var METRIC="ok", CELLS={}, KEY="", RUN=0, TIMER=0;
+const Y0=NOW_YEAR, RET=HH.birthYear+UAL_MANDATORY_AGE;
+const YEARS=[]; for(let y=Y0; y<=RET; y++) YEARS.push(y);          /* every year up to the one you turn 65 */
+const BASE_D=Math.max(8, Math.min(18, Math.round(HH.ual.days||17)));
+const clampY=y=>Math.max(YEARS[0], Math.min(YEARS[YEARS.length-1], Math.round(+y)));
+const clampD=d=>Math.max(8, Math.min(18, Math.round(+d)));
+var SEL={d:clampD(S.days||BASE_D), y:clampY(S.lastFly||YEARS[YEARS.length-1])};
+const F=()=>Math.pow(1+S.infl, Math.max(0, S.horizon-Y0));      /* today's $ → horizon-year $ */
+const ck=(d,y)=> y===Y0 ? "now" : d+"|"+y;                       /* leaving now doesn't depend on days */
+
+$("levers").innerHTML=[leverRow("spend","Household spending (today's $)",50000,500000,5000,"$",changed),
+  leverRow("horizon","Measure wealth in",Y0+1,HH.planEnd,1,"y",changed),
+  ualChangeLever() ? leverRow("upgradeYear",ualChangeLever(),Y0,RET+1,1,"up",changed) : ""].join("");
+const dEl=$("sgDays"), yEl=$("sgLast");
+yEl.min=YEARS[0]; yEl.max=YEARS[YEARS.length-1]; dEl.value=SEL.d; yEl.value=SEL.y;
+
+function kidDays(last, days){
+  return HH.kids.map(k=>{ let d=0; for(let y=Y0+1; y<=last; y++) if(y-k.birthYear<18) d+=12*days; return {name:k.name, d}; });
+}
+function leverKey(){ const o=Object.assign({}, S); delete o.lastFly; delete o.days; delete o.year; return JSON.stringify(o); }
+function cell(d, y){
+  const over={lastFly:y, days:d};
+  const m=mcPaths(mcJob({over, paths:800, seed:4242}));
+  const P=project(over), i=Math.max(0, P.rows.findIndex(r=>r.y===S.horizon));
+  return {ok:1-m.dead, med:m.band[Math.min(i,m.band.length-1)].med, safe:null, over};
+}
+/* Work list: the selected point and leaving now first (the tiles), then the selected line, the Profile line,
+   then safe spending for the selected point, and for the whole line when the chart shows it. */
+function wanted(){
+  const out=[], add=(d,y,safe)=>{ const k=ck(d,y), c=CELLS[k];
+    if(!c && !out.some(w=>w.k===k&&!w.safe)) out.push({d,y,k,safe:false});
+    if(safe && !(c&&c.safe!=null) && !out.some(w=>w.k===k&&w.safe)) out.push({d,y,k,safe:true}); };
+  add(SEL.d, SEL.y); add(SEL.d, Y0);
+  YEARS.forEach(y=>add(SEL.d, y));
+  if(SEL.d!==BASE_D) YEARS.forEach(y=>add(BASE_D, y));
+  add(SEL.d, SEL.y, true); add(SEL.d, Y0, true);
+  if(METRIC==="safe"){ YEARS.forEach(y=>add(SEL.d, y, true)); if(SEL.d!==BASE_D) YEARS.forEach(y=>add(BASE_D, y, true)); }
+  return out;
+}
+function run(){
+  const gen=++RUN, todo=wanted(); let i=0;
+  if(!todo.length){ $("msg").textContent=""; paint(); return; }
+  (function step(){
+    if(gen!==RUN) return;
+    const t0=Date.now();
+    while(i<todo.length && Date.now()-t0<45){
+      const w=todo[i++];
+      if(!w.safe){ if(!CELLS[w.k]) CELLS[w.k]=cell(w.d, w.y); }
+      else { const c=CELLS[w.k]||(CELLS[w.k]=cell(w.d, w.y)); if(c.safe==null) c.safe=safeSpend(.10, c.over, 300); }
+      if(w.safe) break;                                           /* one solve per slice keeps the page responsive */
+    }
+    $("msg").innerHTML=`<span class="pbar"><i style="width:${Math.round(i/todo.length*100)}%"></i></span>Running ${Math.min(i+1,todo.length)} of ${todo.length}…`;
+    paint();
+    if(i<todo.length) setTimeout(step, 0); else { $("msg").textContent=""; paint(); }
+  })();
+}
+function schedule(ms){ clearTimeout(TIMER); TIMER=setTimeout(run, ms||300); }
+function changed(){ const k=leverKey(); if(k!==KEY){ KEY=k; CELLS={}; } paint(); schedule(500); }
+
+/* Line chart at the box's real width, after the workstation's: category x (last year flying), a diamond on
+   the selected year. */
+function ticks(lo, hi, n){
+  const span=Math.max(1e-9, hi-lo), raw=span/(n||4), mag=Math.pow(10, Math.floor(Math.log10(raw)));
+  const step=[1,2,2.5,5,10].map(k=>k*mag).find(s=>s>=raw)||10*mag;
+  const a=Math.floor(lo/step)*step, b=Math.ceil(hi/step)*step, out=[];
+  for(let v=a; v<=b+step/2; v+=step) out.push(+v.toFixed(6));
+  return out;
+}
+function chart(host, cfg){
+  const W=Math.max(300, Math.round(host.clientWidth||640)), narrow=W<520, H=narrow?240:280;
+  const padL=narrow?52:60, padR=12, padT=10, padB=44, fs=narrow?11:12;
+  const yt=ticks(cfg.yMin, cfg.yMax, narrow?4:5), y0=yt[0], y1=yt[yt.length-1], n=cfg.cat.length;
+  const X=i=>padL+(i+.5)*(W-padL-padR)/n, Y=v=>padT+(1-(v-y0)/((y1-y0)||1))*(H-padT-padB);
+  let g="";
+  for(const t of yt) g+=`<line class="gl" x1="${padL}" x2="${W-padR}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}"/>`
+    +`<text class="ax" x="${padL-6}" y="${(Y(t)+4).toFixed(1)}" text-anchor="end" font-size="${fs}">${cfg.yFmt(t)}</text>`;
+  const every=narrow?3:2;
+  cfg.cat.forEach((c,i)=>{ if(i%every===0||i===n-1) g+=`<text class="ax" x="${X(i).toFixed(1)}" y="${H-padB+18}" text-anchor="middle" font-size="${fs}">${c}</text>`; });
+  g+=`<text class="ax" x="${(padL+W-padR)/2}" y="${H-6}" text-anchor="middle" font-size="${fs}">Last year flying</text>`;
+  for(const s of cfg.series){
+    let d="", pen=false;
+    s.pts.forEach((v,i)=>{ if(v==null||!isFinite(v)){ pen=false; return; } d+=(pen?"L":"M")+X(i).toFixed(1)+","+Y(v).toFixed(1); pen=true; });
+    if(d) g+=`<path d="${d}" fill="none" style="stroke:${s.color}" stroke-width="${s.w||2.2}" ${s.dash?`stroke-dasharray="${s.dash}"`:""} stroke-linejoin="round" stroke-linecap="round"/>`;
+    if(s.dots) s.pts.forEach((v,i)=>{ if(v!=null&&isFinite(v)) g+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2.8" style="fill:${s.color}"/>`; });
+  }
+  if(cfg.mark && cfg.mark.v!=null && isFinite(cfg.mark.v)){
+    const mx=X(cfg.mark.i), my=Y(cfg.mark.v);
+    g+=`<rect x="${(mx-6).toFixed(1)}" y="${(my-6).toFixed(1)}" width="12" height="12" transform="rotate(45 ${mx.toFixed(1)} ${my.toFixed(1)})" style="fill:var(--time);stroke:var(--card)" stroke-width="2"/>`;
+  }
+  host.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${g}</svg>`;
+}
+
+const tile=(cls, v, label, sub)=>`<div class="${cls}"><span>${label}</span><b>${v}</b>${sub?`<span class="s">${sub}</span>`:""}</div>`;
+function paint(){
+  const {d, y}=SEL, i=YEARS.indexOf(y), c=CELLS[ck(d,y)], c0=CELLS[ck(d,Y0)], f=F();
+  $("sgDaysO").textContent=`${d} days · ${Math.round(d*(HH.ual.hours||85)/Math.max(1,HH.ual.days||17))} hrs`;
+  $("sgLastO").textContent= y===Y0 ? `${y} (leave now)` : `${y} (age ${y-HH.birthYear})`;
+  const away=Math.max(0,y-Y0)*12*d;
+  const sf=c&&c.safe, sf0=c0&&c0.safe;
+  $("tiles").innerHTML=[
+    tile("money", c?fmtP(c.ok,0):"…", `Chance it lasts to ${HH.planEnd}`, c0&&y!==Y0?`${fmtP(c0.ok,0)} leaving now`:""),
+    tile("money", c?fmtK(c.med):"…", `Median wealth in ${S.horizon}`, c&&c0&&y!==Y0?`${c.med>=c0.med?"+":"−"}${fmtK(Math.abs(c.med-c0.med))} vs leaving now`:"future dollars"),
+    tile("money", sf!=null?fmtK(sf):"…", "Safe spending a year",
+      sf!=null?`about ${fmtK(sf/12)} a month · ${fmtK(sf*f)} in ${S.horizon} dollars`:"working it out…"),
+    tile("money", y===Y0?"$0":(sf!=null&&sf0!=null?`${sf>=sf0?"+":"−"}${fmtK(Math.abs(sf-sf0))}/yr`:"…"), "Safe spending gained",
+      y===Y0?"leaving now":(sf0!=null?`${sf!=null?`about ${fmtK(Math.abs(sf-sf0)/12)} a month · `:""}vs ${fmtK(sf0)} leaving now`:"")),
+    tile("time", away.toLocaleString(), "Days away from home", `from Jan ${Y0+1}`),
+    tile("time", kidDays(y,d).reduce((a,k)=>a+k.d,0).toLocaleString(), "Kid-days missed", "days away × children under 18")].join("");
+
+  /* chart */
+  const key = METRIC, cat=YEARS.map(String);
+  const line=dd=>YEARS.map(yy=>{ const x=CELLS[ck(dd,yy)]; return x&&x[key]!=null ? x[key] : null; });
+  const sel=line(d), ref=d!==BASE_D?line(BASE_D):[];
+  const plan = key==="safe" ? YEARS.map(()=>S.spend) : [];
+  const vals=[...sel,...ref,...plan].filter(v=>v!=null);
+  const cap = key==="ok" ? `Chance the money lasts to ${HH.planEnd}, by last year flying`
+            : key==="med" ? `Median wealth in ${S.horizon} by last year flying (future dollars)`
+            : "Safe spending a year by last year flying (today's dollars)";
+  $("cap").textContent=cap;
+  $("lg").innerHTML=`<span><span class="sw" style="border-color:var(--green)"></span>${d} days a month</span>`
+    +(d!==BASE_D?`<span><span class="sw" style="border-color:var(--mute);border-top-style:dashed"></span>${BASE_D} days (your Profile)</span>`:"")
+    +(key==="safe"?`<span><span class="sw" style="border-color:var(--time);border-top-style:dotted"></span>Planned spending, ${fmtK(S.spend)}</span>`:"")
+    +`<span><span class="dia"></span>${y}</span>`;
+  let yMin, yMax, yFmt;
+  if(key==="ok"){ yMin=Math.max(0, Math.floor((Math.min(1,...vals)-.05)*10)/10); yMax=1; yFmt=v=>Math.round(v*100)+"%"; }
+  else { const lo=vals.length?Math.min(...vals):0, hi=vals.length?Math.max(...vals):1;
+    yMin = key==="safe" ? Math.max(0, lo-(hi-lo)*.15-10000) : 0; yMax = hi+(hi-lo)*.08+(key==="safe"?10000:0) || 1;
+    yFmt = key==="med" ? v=>v===0?"$0":"$"+(+(v/1e6).toFixed(1))+"M" : v=>"$"+Math.round(v/1000)+"k"; }
+  chart($("chart"), {cat, yMin, yMax, yFmt, mark:{i, v:sel[i]},
+    series:[...(ref.length?[{pts:ref, color:"var(--mute)", dash:"5 4", w:1.5}]:[]),
+            {pts:sel, color:"var(--green)", dots:1},
+            ...(plan.length?[{pts:plan, color:"var(--time)", dash:"2 3", w:1.5}]:[])]});
+  $("chartNote").textContent = key==="ok" ? `Share of 800 paths where the money lasts to ${HH.planEnd}, spending ${fmtK(S.spend)} a year in today's dollars.`
+    : key==="med" ? `Median investable wealth in ${S.horizon}, in ${S.horizon} dollars.`
+    : `Most you could spend a year (today's dollars) and keep a 90% chance the money lasts. Safe spending takes longest; the line fills in as it runs.`;
+
+  const kd=kidDays(y, d), mx=Math.max(1,...kd.map(k=>k.d));
+  $("kidLede").textContent = HH.kids.length ? `Flying through ${y} at ${d} days a month.` : "No children on your Dependents tab.";
+  $("kids").innerHTML=kd.map(k=>`<div class="kid"><span>${esc(k.name)}</span><div class="trk"><i style="width:${k.d/mx*100}%"></i></div><span class="mute">${k.d.toLocaleString()} days away</span></div>`).join("");
+}
+dEl.addEventListener("input", ()=>{ SEL.d=clampD(dEl.value); paint(); schedule(350); });
+yEl.addEventListener("input", ()=>{ SEL.y=clampY(yEl.value); paint(); schedule(350); });
+document.querySelectorAll("#metric button").forEach(b=>b.onclick=()=>{
+  METRIC=b.dataset.m; document.querySelectorAll("#metric button").forEach(x=>x.classList.toggle("on",x===b)); paint(); schedule(50); });
+$("sgUse").onclick=()=>{ S.days=SEL.d; S.lastFly=SEL.y; saveLevers();
+  $("msg").textContent=`Your levers now fly ${SEL.d} days a month through ${SEL.y}.`; };
+let rz=0; addEventListener("resize", ()=>{ clearTimeout(rz); rz=setTimeout(paint, 150); });
+KEY=leverKey(); paint(); run();
+</script>
+</body>
+</html>

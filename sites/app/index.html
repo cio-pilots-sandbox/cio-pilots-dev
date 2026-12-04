@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141a17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="CIO">
+<meta name="description" content="Portfolio, tax and retirement planning for pilots — runs on your phone from your own Google Sheet.">
+<title>CIO — for pilots</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/*@@include ui/base.css@@*/
+/*@@include ui/divcal.css@@*/
+.donut{display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:center}
+@media(max-width:620px){.donut{grid-template-columns:1fr}}
+.donut svg{width:220px;height:220px;margin:0 auto;display:block;touch-action:manipulation}
+.donut svg path{cursor:pointer;transition:opacity .15s}
+.donut svg path.dim{opacity:.28}
+.donut svg .dc-big{font-family:var(--display);font-weight:600;font-size:21px;fill:var(--ink)}
+.donut svg text{pointer-events:none}
+.donut svg .dc-sm{font-family:var(--body);font-size:11px;fill:var(--mute)}
+.legend div{display:grid;grid-template-columns:14px 1fr auto auto;gap:8px;align-items:center;font-size:13.5px;padding:3px 6px;border-radius:8px}
+.legend div[data-k]{cursor:pointer;padding:7px 6px}
+.legend div.on{background:var(--tile)}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+#driftT input.tgt{width:4.6em;min-height:34px;padding:4px 6px;text-align:right;font-variant-numeric:tabular-nums}
+#driftT td.neg,#driftT .neg{color:var(--red)}
+.tline{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--hair);font-size:14px}
+.tline b{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.tline.sub{padding-left:14px;color:var(--mute);font-size:13px}
+.tline.tot{border-top:1px solid var(--ink);border-bottom:none;font-weight:600}
+.goal{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:10px 12px;margin:10px 0}
+.goal .top{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.goal .top input{font-weight:600}
+.goal .meta{display:grid;grid-template-columns:90px 1fr 1fr 1fr;gap:8px;margin-top:8px;align-items:center}
+@media(max-width:620px){.goal .meta{grid-template-columns:1fr 1fr}}
+.goal .meta input,.goal .meta select{min-height:36px;padding:5px 8px;font-size:14px}
+.goal .st{font-weight:600;font-size:13px;text-align:right} .goal .note{margin-top:6px}
+.goal button.x{min-height:32px;padding:4px 10px;font-size:13px;font-weight:500;color:var(--mute)}
+details.kid529{background:var(--card);border:1px solid var(--rule);border-radius:12px;margin:10px 0}
+details.kid529 summary{cursor:pointer;padding:10px 14px;display:flex;justify-content:space-between;gap:10px;list-style:none}
+details.kid529 summary::-webkit-details-marker{display:none}
+details.kid529 .in{padding:0 14px 10px;overflow-x:auto}
+#attrT td:first-child .note{margin-left:4px}
+#attrT tr.grp td,#sleeveT tr.grp td{font-size:12.5px;color:var(--mute);font-weight:600}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="brand">CIO <small>for pilots</small></div>
+  <div id="who"></div>
+  <button id="btnPull" aria-label="Refresh from my sheet">Refresh</button>
+</div></header>
+
+<main class="wrap">
+<div id="banner"></div>
+
+<!-- HOME -->
+<section class="pane on" id="p-home">
+  <h2 id="homeH">Your plan</h2>
+  <p class="lede" id="homeLede"></p>
+  <div class="stats" id="homeStats"></div>
+  <div class="panel" id="nwPanel"><h3 style="margin-top:0">Net worth</h3><div id="nwLines"></div><p class="note" id="nwNote"></p></div>
+  <div class="panel"><h3 style="margin-top:0">Where this is heading</h3><div class="chart" id="homeChart"></div><p class="note" id="homeChartNote"></p></div>
+  <div id="homeFlags"></div>
+</section>
+
+<!-- BOOK -->
+<section class="pane" id="p-book">
+  <h2>The book, and what moved it</h2>
+  <p class="lede" id="bookLede"></p>
+  <div class="stats" id="bookStats"></div>
+  <div class="grid2">
+    <div>
+      <h3 id="attrHead">Attribution</h3>
+      <div class="scroll"><table id="attrT"></table></div>
+      <p class="note" id="attrNote"></p>
+    </div>
+    <div>
+      <h3>Sleeve detail</h3>
+      <div class="scroll"><table id="sleeveT"></table></div>
+      <p class="note">Value, weight, unrealized gain and yield by asset class across every account, then the same money by how it's taxed.</p>
+    </div>
+  </div>
+  <h3>Holdings</h3>
+  <p class="note" style="margin:-4px 0 8px">Every holding on your Portfolio tab, grouped by account. Account types come from your Accounts tab; they decide how each dollar is taxed.</p>
+  <div class="scroll"><table id="bookT"></table></div>
+</section>
+
+<!-- ALLOCATION -->
+<section class="pane" id="p-alloc">
+  <h2>Allocation</h2>
+  <p class="lede">Your investable money by asset class (529 and custodial accounts are left out), against the policy you picked on the Profile tab.</p>
+  <div class="donut"><div id="donut"></div><div class="legend" id="allocLegend"></div></div>
+  <div class="lv" style="margin-top:12px"><label for="polSel">Target policy</label><select id="polSel"></select><output id="polOut"></output></div>
+  <h3>Drift from target</h3>
+  <div class="scroll"><table id="driftT"></table></div>
+  <p class="note" id="customNote">Type any target to make your own Custom mix. It starts as a copy of the policy you had picked, is saved on this phone, and is what Custom opens on next time. The named policies stay fixed.</p>
+  <h3>Which allocation is optimal for you?</h3>
+  <p class="lede">Each policy run through your whole plan: same income, spending, taxes and goals, 1,000 correlated paths each. "Optimal" here means the highest chance the money lasts, then the most left over.</p>
+  <div class="acts"><button id="btnOpt" class="primary">Compare policies</button><span class="note" id="optMsg"></span></div>
+  <div class="scroll"><table id="optT"></table></div>
+  <h3>Where to hold what</h3>
+  <div id="locFlags"></div>
+</section>
+
+<!-- TAX -->
+<section class="pane" id="p-tax">
+  <h2>Tax</h2>
+  <p class="lede">Federal and state liability for the year you choose, from the plan's projected income. Rules for every state are on the Tax rules page, under More.</p>
+  <div class="lv"><label for="taxYear">Tax year</label><input type="range" id="taxYear"><output id="taxYearO"></output></div>
+  <div class="stats" id="taxStats"></div>
+  <div class="grid2">
+    <div class="panel"><h3 style="margin-top:0">Federal</h3><div id="fedLines"></div></div>
+    <div class="panel"><h3 style="margin-top:0" id="stH">State</h3><div id="stLines"></div></div>
+  </div>
+  <h3>Same year, other states</h3>
+  <p class="lede">State income tax on this year's income if you lived somewhere else. Lowest first.</p>
+  <div class="scroll"><table id="cmpT"></table></div>
+</section>
+
+<!-- PLAN -->
+<section class="pane" id="p-career">
+  <h2>Career options</h2>
+  <p class="lede">Try a different last year, schedule, seat or fleet. They start from your Profile tab; moving one here changes every page but not the sheet.</p>
+  <div class="panel levers" id="careerLevers"></div>
+  <div class="acts"><button id="btnResetCareer">Back to my Profile values</button></div>
+  <div class="stats" id="careerStats"></div>
+  <h3>Airline pay, year by year</h3>
+  <div class="scroll"><table id="careerT"></table></div>
+  <p class="note" id="careerNote"></p>
+</section>
+
+<section class="pane" id="p-plan">
+  <h2>Plan</h2>
+  <p class="lede">Move a lever and every page updates. Levers start from your Profile tab; moving one here doesn't change the sheet. Last year flying, days away, seat and fleet changes and pay raises are under More › Career options.</p>
+  <div class="panel levers" id="levers"></div>
+  <div class="acts"><button id="btnResetLv">Back to my Profile values</button></div>
+  <div class="chart" id="planChart"></div>
+  <h3>Year by year</h3>
+  <div class="scroll"><table id="planT"></table></div>
+</section>
+
+<!-- GOALS -->
+<section class="pane" id="p-goals">
+  <h2>Can I afford what's planned?</h2>
+  <p class="lede">Dated spending on top of the household budget. Goals start from your Goals tab; edits here stay on this phone. Education comes from each child's 529 first, and whatever the 529 can't pay comes out of the portfolio.</p>
+  <div class="stats" id="goalStats"></div>
+  <div id="goalFlags"></div>
+  <h3>Goals</h3>
+  <div id="goalList"></div>
+  <div class="acts"><button id="goalAdd">Add a goal</button><button id="goalReset">Back to my sheet's goals</button><span class="note" id="goalMsg"></span></div>
+  <h3>Education, child by child</h3>
+  <p class="lede">Each 529 grows at 6%, takes its contributions until 18, then pays K-12 tuition (at most $20,000 a year by federal law), college and any 529 goal, in date order.</p>
+  <div id="eduList"></div>
+</section>
+
+<!-- DIVIDENDS -->
+<section class="pane" id="p-div">
+/*@@include ui/divcal.html@@*/
+</section>
+
+<!-- SETTINGS -->
+<section class="pane" id="p-set">
+  <h2>Link your sheet</h2>
+  <p class="lede">Your CIO Sheet stays in your Google Drive. In the sheet choose <b>CIO → Set up phone link</b>; it shows the web app URL and your private token. Paste both here. They're stored only on this phone.</p>
+  <label class="f" for="sheetUrl">Apps Script web app URL</label><input type="url" id="sheetUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+  <label class="f" for="sheetTok">Token</label><input type="password" id="sheetTok" placeholder="from CIO → Set up phone link" autocomplete="off">
+  <div class="acts"><button class="primary" id="btnSave">Save and pull</button><button id="btnSample">Show the sample pilot</button></div>
+  <p class="note" id="setMsg"></p>
+  <h3>Install on your phone</h3>
+  <p class="note">iPhone: Safari → Share → Add to Home Screen. Android: Chrome menu → Install app.</p>
+  <h3>Privacy</h3>
+  <p class="note">This app has no server and no account. It runs in your browser, reads only your own sheet through your own Apps Script, and keeps the copy in this browser's storage. Clearing website data removes it.</p>
+  <h3>Version</h3>
+  <div class="acts"><button type="button" id="btnStamp">@@STAMP@@</button></div>
+  <p class="note">Tap to copy it, say to check which version someone has.</p>
+  <h3>About these numbers</h3>
+  <p class="note">A planning model, not tax, legal or investment advice. Federal figures are 2027 law (Rev. Proc. 2026-35, OBBBA), with 2026 as published for 2026; state figures and airline pay rates carry their sources on the Tax rules page and in the sheet. Check anything you'll act on.</p>
+</section>
+</main>
+
+
+
+<script>
+/*@@include rules-federal.js@@*/
+/*@@include rules-states.js@@*/
+/*@@include united-pay.js@@*/
+/*@@include tax.js@@*/
+/*@@include plan.js@@*/
+/*@@include monte-carlo.js@@*/
+/*@@include sample.js@@*/
+/*@@include ui/common.js@@*/
+/*@@include divcal.js@@*/
+var BUILD = "public-12";
+var PROJ = null, MCQ = null, TAB = "home";
+var CLASS_COLOR = {US:"#2a6fd6",Intl:"#16946a",USBond:"#c28418",IntlBond:"#8a6d3b",PTP:"#e0622f",Cash:"#8a948f",PE:"#7a4fb5",Crypto:"#c8452f"};
+
+function recompute(){ PROJ = project(); MCQ = null; GOAL_MC = null; }
+function draw(){
+  $("who").innerHTML = isSample() ? `<span class="chip warn">Sample pilot</span>` : `<span class="chip">${esc(HH.name)} · ${esc(DATA.asOf||"")}</span>`;
+  $("banner").innerHTML = sampleBanner();
+  ({home:drawHome, book:drawBook, alloc:drawAlloc, tax:drawTax, plan:drawPlan, career:drawCareer, goals:drawGoals, div:()=>renderDivCal(), set:drawSettings}[TAB]||drawHome)();
+}
+function showTab(t){
+  if(t==="more"){ openMore(); return; }
+  closeMore(); TAB=t; NAV.here = ["div","set","career"].includes(t) ? t : null;
+  document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on", p.id==="p-"+t));
+  document.querySelectorAll("#tabbar button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t || (b.dataset.tab==="more" && ["div","set","career"].includes(t))));
+  window.scrollTo(0,0); draw();
+}
+
+/* ---------- HOME ---------- */
+function drawHome(){
+  const T=bookTotals(), NW=netWorth(), y=NOW_YEAR, r=rowFor(y, PROJ), r1=rowFor(y+1, PROJ);
+  const H=PROJ.rows.find(x=>x.y===S.horizon)||PROJ.rows[PROJ.rows.length-1];
+  $("homeH").textContent = `${HH.name}'s plan`;
+  const seat = HH.ual.seat==="CA"?"Captain":"First Officer";
+  $("homeLede").textContent = `${seat}, ${HH.ual.fleet}, date of hire ${HH.ual.doh.toLocaleDateString("en-US",{month:"short",year:"numeric"})}. ${STATES[S.state].n} resident${S.retireState!==S.state?`, moving to ${STATES[S.retireState].n} in ${S.retireStateYear}`:""}. Flying through ${S.lastFly}.`;
+  $("homeStats").innerHTML = [
+    `<div class="money"><b>${fmtK(T.investable)}</b><span>Investable</span></div>`,
+    `<div class="money"><b>${fmtK(NW.net)}</b><span>Net worth</span></div>`,
+    `<div class="target"><b>${fmtK(r.tax)}</b><span>${y} tax, federal + ${S.state}</span></div>`,
+    `<div class="money"><b>${fmtK(H.total)}</b><span>Projected ${H.y} (straight-line)</span></div>`,
+    `<div><b>${fmtK(r1.united)}</b><span>Airline pay ${y+1}${r1.seat?" · "+r1.seat+" yr "+r1.step:""}</span></div>`,
+    `<div><b>${fmtK(r1.mil+r1.va+r1.ss+r1.other)}</b><span>Other income ${y+1}</span></div>`,
+    `<div><b>${fmtK(T.divAll)}</b><span>Dividends a year</span></div>`,
+    `<div class="time"><b>${S.lastFly>=y?Math.max(0,(S.lastFly-y+1))*12*S.days:0}</b><span>Days away left flying</span></div>`
+  ].join("");
+  drawNetWorth(NW);
+  const rows=PROJ.rows.filter(x=>x.y<=Math.min(HH.planEnd, S.horizon+25));
+  $("homeChart").innerHTML = lineChart({xs:rows.map(x=>x.y), label:"Projected investable wealth",
+    series:[{pts:rows.map(x=>[x.y,x.total])},{pts:rows.map(x=>[x.y,x.real]),color:"var(--faint)",dash:1,w:1.5}],
+    marks:[{x:Math.min(S.lastFly,rows[rows.length-1].y),label:"stop flying"}]});
+  $("homeChartNote").textContent = "Solid: projected investable wealth in future dollars at the expected return. Dashed: the same in today's dollars. The Monte Carlo page shows the range around it.";
+  const fl=[];
+  const end=PROJ.rows[PROJ.rows.length-1];
+  if(end.total<=0) fl.push(`<div class="flag">On the straight-line path the money runs out before ${end.y}. Lower spending or fly longer on the Plan tab.</div>`);
+  if(HH.legacy && end.real < HH.legacy) fl.push(`<div class="flag">Legacy goal ${fmtK(HH.legacy)} (today's dollars) is above the projected ${fmtK(end.real)} at ${end.y}.</div>`);
+  const P=plan401(y+1, r1.united);
+  if(P.mbca>0) fl.push(`<div class="flag info">${fmtK(P.mbca)} of the airline's ${fmtP(HH.ual.er,0)} company contribution won't fit under §415(c) in ${y+1} and is paid as taxable cash.</div>`);
+  if(P.L && P.er+P.pre+P.roth+P.aft < P.L.c415-500 && r1.united>0) fl.push(`<div class="flag info">${fmtK(P.L.c415-P.er-P.pre-P.roth)} of §415(c) room is open in ${y+1} for after-tax (mega backdoor Roth) contributions.</div>`);
+  if(!fl.length) fl.push(`<div class="flag ok">The straight-line plan holds through ${end.y}.</div>`);
+  $("homeFlags").innerHTML=fl.join("");
+}
+
+/* Net worth on Home: holdings, 529s and real estate at market value, less mortgages. */
+function drawNetWorth(NW){
+  const L=[taxLine("Investments and cash", NW.invest)];
+  if(NW.edu) L.push(taxLine("529 plans", NW.edu));
+  NW.property.forEach(p=>{
+    L.push(taxLine(`${esc(p.name)}${p.use?` <span class="mute">· ${esc(p.use)}</span>`:""}`, p.value));
+    if(p.debt) L.push(taxLine(`less mortgage${p.rate?` at ${fmtP(p.rate,2)}`:""}${p.payoff?`, paid off ${p.payoff}`:""}`, -p.debt, "sub"));
+  });
+  L.push(taxLine("Net worth", NW.net, "tot"));
+  $("nwLines").innerHTML=L.join("");
+  const pay=sum(NW.property,p=>p.payment||0), n=[];
+  if(!NW.property.length) n.push("Add your home and any other property, with what's owed on it, on the CIO Sheet's Real Estate tab to include it here.");
+  else n.push(`Property at the market value on your Real Estate tab: ${fmtK(NW.equity)} of equity.`+(pay?` The ${fmt$(pay)} a month in mortgage payments is already inside your household spending, so the plan doesn't count it twice.`:""));
+  if(NW.kid) n.push(`${fmtK(NW.kid)} in custodial (UTMA/UGMA) accounts is left out: that money belongs to the children.`);
+  n.push("The projection below follows investable wealth only.");
+  $("nwNote").textContent=n.join(" ");
+}
+
+/* ---------- BOOK ---------- */
+/* Book: the book, what moved it since the previous pull, and the sleeves, as in the CIO Workstation. */
+const shortDate = iso => { if(!iso) return "—"; const d=new Date(iso+"T12:00:00"); return isNaN(d)?String(iso):d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"2-digit"}); };
+const sgn = n => (n>=0?"+":"−")+fmt$(Math.abs(n)).replace(/^−/,"");
+const sgnP = (n,d) => (n>=0?"+":"−")+fmtP(Math.abs(n), d==null?2:d);
+const minBook = B => B.map(r=>({acct:r.acct, t:r.t, sh:r.sh, px:r.mv&&r.sh?r.mv/r.sh:r.px, c:r.c}));
+function drawBook(){
+  const T=bookTotals(), PR=priorData();
+  const prev = PR && PR.asOf && PR.asOf!==DATA.asOf ? minBook(buildBook({portfolio:PR.portfolio})) : null;
+  const A = prev ? bookAttribution(prev, minBook(BOOK)) : null;
+  const period = !!(A && A.t0>0);
+  $("bookLede").textContent = DATA.asOf
+    ? `Book dated ${shortDate(DATA.asOf)}` + (period ? `, measured against ${shortDate(PR.asOf)}.` : ". No earlier book to measure against yet.")
+    : "No book yet. Link your CIO Sheet under More › Settings.";
+  const gainTx = T.taxable - T.taxableCb;
+  $("bookStats").innerHTML=[
+    ["money", fmtK(T.all), "The book", "every account"],
+    ["", period ? `${sgn(A.t1-A.t0)}` : "—", `Change since ${period?shortDate(PR.asOf):"last pull"}`, period?sgnP(A.t1/A.t0-1):""],
+    ["", period && A.exCash!=null ? sgnP(A.exCash) : "—", "Price return", "names held throughout, ex cash"],
+    ["", fmtK(gainTx), "Embedded gain", "taxable accounts"],
+    ["", fmtK(T.divAll), "Distributions a year", `${fmtP(T.divAll/Math.max(1,T.investable))} on investable`],
+    ["money", fmtK(T.investable), "Total investable", "excludes 529s and custodial"]
+  ].map(([c,b,l,sub])=>`<div class="${c}"><b>${b}</b><span>${l}</span>${sub?`<span class="s">${sub}</span>`:""}</div>`).join("");
+
+  /* Attribution */
+  $("attrHead").textContent = period ? `Attribution, ${shortDate(PR.asOf)} → ${shortDate(DATA.asOf)}` : "Attribution — no prior book";
+  const nm = x => `${esc(x.t)} <span class="note">${esc(x.acct)}</span>`;
+  if(!period){
+    $("attrT").innerHTML = `<thead><tr><th>Position</th><th class="n">Contribution</th><th class="n">Price move</th></tr></thead>
+      <tbody><tr><td colspan="3" class="note">Attribution needs two books. The first pull you make on a later day compares against this one.</td></tr></tbody>`;
+    $("attrNote").textContent = "Each pull on a new day keeps the book it replaces, so this table always shows what moved the book since your last pull on an earlier day.";
+  } else {
+    const moved=A.rows.filter(x=>x.held && Math.abs(x.price)>0.5).sort((x,y)=>x.price-y.price);
+    const worst=moved.filter(x=>x.price<0).slice(0,5), best=moved.filter(x=>x.price>0).slice(-5).reverse();
+    const row=x=>`<tr><td>${nm(x)}</td><td class="n ${x.price<0?"neg":"pos"}">${sgn(x.price)}</td><td class="n">${x.px0?sgnP(x.px1/x.px0-1):"—"}</td></tr>`;
+    const traded=A.rows.filter(x=>Math.abs(x.trade)>0.5).sort((x,y)=>Math.abs(y.trade)-Math.abs(x.trade)).slice(0,6);
+    const shf = n => (+n).toLocaleString("en-US",{maximumFractionDigits:3});
+    const tRow=x=>`<tr><td>${nm(x)}</td><td class="n ${x.trade<0?"neg":"pos"}">${sgn(x.trade)}</td><td class="n note">${x.gone?"left the book":!x.held?"new position":`${shf(x.sh0)} → ${shf(x.sh1)}`}</td></tr>`;
+    $("attrT").innerHTML = `<thead><tr><th>Position</th><th class="n">Price effect</th><th class="n">Price move</th></tr></thead><tbody>`
+      + (worst.length?`<tr class="grp"><td colspan="3">Detractors</td></tr>`+worst.map(row).join(""):"")
+      + (best.length?`<tr class="grp"><td colspan="3">Contributors</td></tr>`+best.map(row).join(""):"")
+      + (traded.length?`<tr class="grp"><td colspan="3">Trades and transfers — flows, not performance</td></tr>`+traded.map(tRow).join(""):"")
+      + `<tr class="grp"><td colspan="3">Reconciliation</td></tr>`
+      + `<tr><td>Price movement on shares already held</td><td class="n ${A.price<0?"neg":"pos"}">${sgn(A.price)}</td><td class="n">${A.exCash!=null?sgnP(A.exCash)+" ex cash":""}</td></tr>`
+      + `<tr><td>Trades and transfers</td><td class="n ${A.trade<0?"neg":"pos"}">${sgn(A.trade)}</td><td class="n note">share counts changing</td></tr>`
+      + `<tr class="tot"><td>Net change</td><td class="n ${A.t1-A.t0<0?"neg":"pos"}">${sgn(A.t1-A.t0)}</td><td class="n">${sgnP(A.t1/A.t0-1)}</td></tr></tbody>`;
+    const days=Math.max(1,Math.round((new Date(DATA.asOf)-new Date(PR.asOf))/86400000));
+    const voo=A.rows.find(x=>(x.t==="VOO"||x.t==="VTI") && x.held && x.px0);
+    const names=a=>a.map(r=>r.t).join(", ");
+    $("attrNote").textContent = `Over ${days} day${days===1?"":"s"} the names you held throughout moved ${A.exCash!=null?sgnP(A.exCash):"—"} ex cash`
+      + (voo?`, against ${sgnP(voo.px1/voo.px0-1)} for ${voo.t}`:"") + `. That figure holds share counts at their ${shortDate(PR.asOf)} levels, so buying and selling can't flatter it. `
+      + (Math.abs(A.trade)>0.5?`Trades and transfers moved ${sgn(A.trade)} in or out of the book`:"No share counts changed")
+      + (A.added.length?`; ${A.added.length} position${A.added.length===1?"":"s"} arrived (${names(A.added)})`:"")
+      + (A.sold.length?`; ${A.sold.length} left (${names(A.sold)})`:"")
+      + `. A fall in cash is money spent or moved rather than a loss, which is why it sits in the trade line and outside the price return.`;
+  }
+
+  /* Sleeve detail: by asset class across the book, then by how it's taxed */
+  const inc=BOOK.filter(r=>r.include!==false && !["edu","kid"].includes(r.bucket));
+  const tot=sum(inc,r=>r.mv), totCb=sum(inc,r=>r.cb), totD=sum(inc,r=>r.div);
+  const by=k=>inc.filter(r=>r.c===k);
+  let sh=`<thead><tr><th>Class</th><th class="n">Value</th><th class="n">Weight</th><th class="n">Unrealized</th><th class="n">Yield</th></tr></thead><tbody>`;
+  CLASSES.forEach(k=>{ const R=by(k), v=sum(R,r=>r.mv); if(v<=0) return;
+    sh+=`<tr><td>${CLASS_LABEL[k]}</td><td class="n">${fmtK(v)}</td><td class="n">${fmtP(v/tot)}</td><td class="n ${sum(R,r=>r.mv-r.cb)<0?"neg":""}">${fmtK(sum(R,r=>r.mv-r.cb))}</td><td class="n">${fmtP(sum(R,r=>r.div)/v,2)}</td></tr>`; });
+  sh+=`<tr class="tot"><td>Investable</td><td class="n">${fmtK(tot)}</td><td class="n">100.0%</td><td class="n">${fmtK(tot-totCb)}</td><td class="n">${fmtP(totD/Math.max(1,tot),2)}</td></tr>`;
+  sh+=`<tr class="grp"><td colspan="5">By how it's taxed</td></tr>`;
+  [["Taxable",T.taxable],["Pre-tax (401k / IRA)",T.pretax],["Roth / HSA",T.roth+T.hsa],["Cash",T.cash],["529 plans",T.edu],["Custodial (the children's)",T.kid],["Other",T.other]]
+    .filter(([,v])=>v>0).forEach(([l,v])=>{ sh+=`<tr><td>${l}</td><td class="n">${fmtK(v)}</td><td colspan="3"></td></tr>`; });
+  $("sleeveT").innerHTML=sh+"</tbody>";
+
+  /* Holdings */
+  const byA={}; BOOK.forEach(r=>(byA[r.acct]=byA[r.acct]||[]).push(r));
+  let h=`<thead><tr><th>Holding</th><th class="n">Shares</th><th class="n">Price</th><th class="n">Value</th><th class="n">Gain</th><th class="n">Yield</th><th>Class</th></tr></thead><tbody>`;
+  for(const [a,rows] of Object.entries(byA)){
+    const Ac=acctBucket(a), t=sum(rows,r=>r.mv);
+    h+=`<tr class="grp"><td colspan="3">${esc(a)} · ${esc(Ac.name)} <span class="pill">${esc(Ac.type)}</span></td><td class="n">${fmt$(t)}</td><td colspan="3"></td></tr>`;
+    for(const r of rows.sort((x,y)=>y.mv-x.mv)){
+      const g=r.mv-r.cb;
+      h+=`<tr><td>${esc(r.t)}</td><td class="n">${(+r.sh).toLocaleString("en-US",{maximumFractionDigits:3})}</td><td class="n">${r.px?fmt$(r.px):""}</td><td class="n">${fmt$(r.mv)}</td><td class="n ${g>=0?"pos":"neg"}">${fmt$(g)}</td><td class="n">${r.mv?fmtP(r.div/r.mv):""}</td><td>${CLASS_LABEL[r.c]}</td></tr>`;
+    }
+  }
+  h+=`<tr class="tot"><td colspan="3">Total</td><td class="n">${fmt$(T.all)}</td><td class="n">${fmt$(sum(BOOK,r=>r.mv-r.cb))}</td><td class="n">${fmtP(T.divAll/Math.max(1,T.all))}</td><td></td></tr></tbody>`;
+  $("bookT").innerHTML=h;
+}
+
+/* ---------- ALLOCATION ---------- */
+/* Custom is the pilot's own target mix. It starts as a copy of whichever named policy was picked,
+   lives on this phone only, and is what Custom opens on next time. The named policies never change. */
+var CUSTOM_KEY="cio.public.customAlloc.v1";
+(function(){ const c=recall(CUSTOM_KEY); if(c && typeof c==="object") POLICIES.Custom=Object.assign(Object.fromEntries(CLASSES.map(k=>[k,0])), c); })();
+function saveCustom(){ store(CUSTOM_KEY, POLICIES.Custom); }
+function curPolicy(){
+  if(!S.policy || !POLICIES[S.policy]) S.policy=POLICIES[HH.policy]?HH.policy:"Moderate";
+  return POLICIES[S.policy];
+}
+/* Targets that don't add to 100% are scaled to it for the return/volatility figures and the Monte Carlo. */
+function normW(w){ const t=CLASSES.reduce((a,k)=>a+(w[k]||0),0); return t>0?Object.fromEntries(CLASSES.map(k=>[k,(w[k]||0)/t])):w; }
+
+/* Donut: tap a slice or a key row to read its class, share and value; tap it again (or the hole) to clear. */
+var DONUT_SEL=null;
+function donutSVG(A){
+  const list=CLASSES.filter(k=>A.w[k]>0.0005);
+  if(DONUT_SEL && !list.includes(DONUT_SEL)) DONUT_SEL=null;
+  const R=100, r=64, c=110, gap=list.length>1?.012:0; let a0=0, g="";
+  const pt=(a,rad)=>[c+rad*Math.sin(a), c-rad*Math.cos(a)];
+  list.forEach(k=>{
+    const a1=a0+2*Math.PI*A.w[k], s=a0+gap/2, e=Math.max(s+.001,a1-gap/2), big=e-s>Math.PI?1:0, cls=DONUT_SEL&&DONUT_SEL!==k?"dim":"";
+    const d = A.w[k]>.9999
+      ? `M${c},${c-R}A${R},${R} 0 1 1 ${c-.01},${c-R}L${c-.01},${c-r}A${r},${r} 0 1 0 ${c},${c-r}Z`
+      : (()=>{ const [x0,y0]=pt(s,R),[x1,y1]=pt(e,R),[x2,y2]=pt(e,r),[x3,y3]=pt(s,r);
+          return `M${x0.toFixed(2)},${y0.toFixed(2)}A${R},${R} 0 ${big} 1 ${x1.toFixed(2)},${y1.toFixed(2)}L${x2.toFixed(2)},${y2.toFixed(2)}A${r},${r} 0 ${big} 0 ${x3.toFixed(2)},${y3.toFixed(2)}Z`; })();
+    g+=`<path d="${d}" fill="${CLASS_COLOR[k]}" data-k="${k}" class="${cls}"><title>${CLASS_LABEL[k]} ${fmtP(A.w[k])}</title></path>`;
+    a0=a1;
+  });
+  g+= DONUT_SEL
+    ? `<text x="${c}" y="${c-14}" text-anchor="middle" class="dc-sm">${esc(CLASS_LABEL[DONUT_SEL])}</text>
+       <text x="${c}" y="${c+10}" text-anchor="middle" class="dc-big">${fmtP(A.w[DONUT_SEL])}</text>
+       <text x="${c}" y="${c+28}" text-anchor="middle" class="dc-sm">${fmtK(A.mv[DONUT_SEL])}</text>`
+    : `<text x="${c}" y="${c-12}" text-anchor="middle" class="dc-sm">Investable</text>
+       <text x="${c}" y="${c+12}" text-anchor="middle" class="dc-big">${fmtK(A.tot)}</text>
+       <text x="${c}" y="${c+29}" text-anchor="middle" class="dc-sm">tap a slice</text>`;
+  return `<svg viewBox="0 0 220 220" role="img" aria-label="Allocation donut">${g}</svg>`;
+}
+function paintDonut(){
+  const A=allocation();
+  $("donut").innerHTML=donutSVG(A);
+  $("allocLegend").innerHTML=CLASSES.filter(k=>A.mv[k]>0).map(k=>`<div data-k="${k}" class="${DONUT_SEL===k?"on":""}" role="button" tabindex="0" aria-pressed="${DONUT_SEL===k}"><i style="background:${CLASS_COLOR[k]}"></i><span>${CLASS_LABEL[k]}</span><b>${fmtK(A.mv[k])}</b><span class="mute">${fmtP(A.w[k])}</span></div>`).join("")+
+    `<div><i></i><span>Investable</span><b>${fmtK(A.tot)}</b><span></span></div>`;
+}
+function donutPick(k){ DONUT_SEL = DONUT_SEL===k ? null : k; paintDonut(); }
+
+/* Drift table: the Target column is editable. Typing a number moves the policy to Custom. */
+function allocRowsShown(A, pol){ return CLASSES.filter(k=>!["PE","Crypto"].includes(k) || A.w[k]>0 || (pol[k]||0)>0); }
+function paintDrift(){
+  const A=allocation(), pol=curPolicy(), pn=normW(pol), st=portStats(A.w), sp=portStats(pn);
+  allocRowsShown(A, pol).forEach(k=>{
+    const d=A.w[k]-(pol[k]||0), dEl=$("dr_"+k), tEl=$("tr_"+k);
+    if(dEl){ dEl.textContent=(d>=0?"+":"")+fmtP(d); dEl.className="n"+(Math.abs(d)>.05?" neg":""); }
+    if(tEl) tEl.textContent=Math.abs(d*A.tot)>500?(d>0?"sell ":"buy ")+fmtK(Math.abs(d*A.tot)):"–";
+  });
+  const ts=CLASSES.reduce((a,k)=>a+(pol[k]||0),0), sEl=$("tgtSum");
+  if(sEl){ sEl.textContent=fmtP(ts,0); sEl.className="n"+(Math.abs(ts-1)>.005?" neg":""); }
+  if($("erNow")) $("erNow").textContent=`${fmtP(st.er)} / ${fmtP(st.vol)}`;
+  if($("erTgt")) $("erTgt").textContent=`${fmtP(sp.er)} / ${fmtP(sp.vol)}`;
+  $("polOut").textContent=`${fmtP(sp.er)} / ${fmtP(sp.vol)}`;
+  $("customNote").textContent = Math.abs(ts-1)>.005
+    ? `Targets add to ${fmtP(ts,0)}. The return, volatility and policy comparison scale them to 100%; "To trade" uses them as typed.`
+    : "Type any target to make your own Custom mix. It starts as a copy of the policy you had picked, is saved on this phone, and is what Custom opens on next time. The named policies stay fixed.";
+}
+function polOptions(){
+  $("polSel").innerHTML=[...Object.keys(POLICIES).filter(p=>p!=="Custom"),"Custom"].map(p=>`<option ${p===S.policy?"selected":""}>${p}</option>`).join("");
+}
+function setTarget(k, v){
+  const n=Math.max(0, Math.min(100, parseFloat(v)));
+  if(S.policy!=="Custom"){ POLICIES.Custom=Object.assign({}, curPolicy()); S.policy="Custom"; saveLevers(); }
+  POLICIES.Custom[k]=(isFinite(n)?n:0)/100;
+  saveCustom();
+  polOptions();
+  paintDrift();
+}
+function drawAlloc(){
+  const A=allocation(), pol=curPolicy();
+  paintDonut();
+  polOptions();
+  let h=`<thead><tr><th>Class</th><th class="n">Now</th><th class="n">Target %</th><th class="n">Drift</th><th class="n">To trade</th></tr></thead><tbody>`;
+  allocRowsShown(A, pol).forEach(k=>{
+    h+=`<tr><td>${CLASS_LABEL[k]}</td><td class="n">${fmtP(A.w[k])}</td><td class="n"><input class="tgt" data-k="${k}" type="number" inputmode="decimal" min="0" max="100" step="1" value="${+((pol[k]||0)*100).toFixed(1)}" aria-label="${CLASS_LABEL[k]} target percent"></td><td class="n" id="dr_${k}"></td><td class="n" id="tr_${k}"></td></tr>`;
+  });
+  h+=`<tr class="tot"><td>Total</td><td class="n">100%</td><td class="n" id="tgtSum"></td><td></td><td></td></tr>`;
+  h+=`<tr class="tot"><td>Expected return / volatility</td><td class="n" id="erNow"></td><td class="n" id="erTgt"></td><td></td><td></td></tr></tbody>`;
+  $("driftT").innerHTML=h;
+  paintDrift();
+  /* asset location */
+  const T=bookTotals(), fl=[];
+  const txBonds=sum(BOOK.filter(r=>r.bucket==="taxable"&&(r.c==="USBond"||r.c==="IntlBond")&&!r.muni),r=>r.mv);
+  const preEq=sum(BOOK.filter(r=>r.bucket==="pretax"&&(r.c==="US"||r.c==="Intl")),r=>r.mv);
+  const mR=rowFor(NOW_YEAR, PROJ);
+  if(txBonds>5000) fl.push(`<div class="flag">${fmtK(txBonds)} of taxable bonds pay interest taxed at your ${fmtP(mR.fed.marg,0)} federal rate${mR.state.marg?` plus ${fmtP(mR.state.marg,2)} state`:""}. Consider holding bonds in the pre-tax 401(k) or IRA, or municipal bonds in taxable.</div>`);
+  if(preEq>5000 && T.pretax>0 && txBonds>0) fl.push(`<div class="flag info">The pre-tax sleeve holds ${fmtK(preEq)} of stock while taxable holds bonds. Swapping them inside the accounts (no tax to do it) usually lowers lifetime tax.</div>`);
+  if(T.roth>0) fl.push(`<div class="flag info">Roth money is never taxed again — the best home for your highest-growth holdings.</div>`);
+  $("locFlags").innerHTML=fl.join("")||`<div class="flag ok">Nothing obvious to relocate.</div>`;
+}
+function runOptimal(){
+  $("optMsg").textContent="Running…";
+  setTimeout(()=>{
+    const res=Object.entries(POLICIES).filter(([k,w])=>CLASSES.some(c=>(w[c]||0)>0)).map(([k,w])=>{
+      w=normW(w); const m=mcPaths(mcJob({over:{weights:w}, paths:1000, to:HH.planEnd}));
+      const st=portStats(w);
+      return {k, st, ok:1-m.dead, med:m.med, p10:m.p10};
+    });
+    const nowW=allocation().w, mN=mcPaths(mcJob({paths:1000})), stN=portStats(nowW);
+    res.unshift({k:"Your mix today", st:stN, ok:1-mN.dead, med:mN.med, p10:mN.p10});
+    const best=res.slice(1).sort((a,b)=>(b.ok-a.ok)||(b.med-a.med))[0].k;
+    $("optT").innerHTML=`<thead><tr><th>Policy</th><th class="n">Return / vol</th><th class="n">Lasts to ${HH.planEnd}</th><th class="n">Median at end</th><th class="n">Bad case (10th pct)</th></tr></thead><tbody>`+
+      res.map(r=>`<tr${r.k===best?' style="font-weight:600"':""}><td>${r.k}${r.k===best?" ✓":""}</td><td class="n">${fmtP(r.st.er)} / ${fmtP(r.st.vol)}</td><td class="n">${fmtP(r.ok,0)}</td><td class="n">${fmtK(r.med)}</td><td class="n">${fmtK(r.p10)}</td></tr>`).join("")+`</tbody>`;
+    $("optMsg").textContent=`${best} comes out on top for this plan. Medians are in future dollars.`;
+  },30);
+}
+
+/* ---------- TAX ---------- */
+function taxLine(l,v,cls){ return `<div class="tline ${cls||""}"><span>${l}</span><b>${typeof v==="number"?fmt$(v):v}</b></div>`; }
+function drawTax(){
+  const el=$("taxYear"); el.min=NOW_YEAR; el.max=Math.min(HH.planEnd, NOW_YEAR+40); el.value=S.year;
+  $("taxYearO").textContent=S.year;
+  const r=rowFor(S.year, PROJ), F=r.fed, St=r.state;
+  const gross=r.united+r.mil+r.ss+r.other+r.div+r.interest+r.rmd+r.va;
+  $("taxStats").innerHTML=[
+    `<div class="target"><b>${fmtK(r.tax)}</b><span>Total income tax ${S.year}</span></div>`,
+    `<div><b>${fmtP(r.tax/Math.max(1,gross))}</b><span>of all income incl. tax-free</span></div>`,
+    `<div><b>${fmtP(F.marg,0)}</b><span>Federal marginal</span></div>`,
+    `<div><b>${fmtK(F.agi)}</b><span>AGI</span></div>`].join("");
+  $("fedLines").innerHTML=[
+    taxLine("Airline pay", r.united), r.k401.pre?taxLine("less pre-tax 401(k)", -r.k401.pre,"sub"):"", r.k401.mbca?taxLine("plus excess company contribution (cash)", r.k401.mbca,"sub"):"",
+    r.mil?taxLine("Military retired pay", r.mil):"", r.other?taxLine("Other income", r.other):"", r.ss?taxLine("Social Security (taxable part)", F.ssTax):"",
+    r.rmd?taxLine("IRA / 401(k) distributions", r.rmd):"", taxLine("Dividends and interest", r.qd+r.nonqd+r.interest),
+    r.muni>1?taxLine("Municipal bond interest", fmt$(r.muni)+" tax-free","sub"):"",
+    r.div-r.qd-r.nonqd-r.muni>1?taxLine("MLP distributions (return of capital)", fmt$(r.div-r.qd-r.nonqd-r.muni)+" deferred","sub"):"",
+    r.va?taxLine("VA disability (excluded)", "tax-free","sub"):"",
+    taxLine("AGI", F.agi,"tot"),
+    taxLine(F.useItem?"Itemized deductions":"Standard deduction", -F.ded), F.useItem?taxLine(`SALT (cap ${fmtK(F.saltCap)})`, F.salt,"sub"):"", F.useItem&&r.mortInt?taxLine("Mortgage interest", r.mortInt,"sub"):"", F.senior?taxLine("Senior deduction (OBBBA)", -F.senior):"",
+    taxLine("Taxable income", F.ti,"tot"),
+    taxLine("Tax on ordinary income", F.ordTax), taxLine("Tax on qualified dividends / LTCG", F.cgTax),
+    F.niit?taxLine("Net investment income tax", F.niit):"", F.addMed?taxLine("Additional Medicare tax", F.addMed):"",
+    F.ctc?taxLine("Child tax credit", -F.ctc):"", taxLine("Federal total", F.total,"tot")].join("");
+  $("stH").textContent=St.name+(St.code===HH.state?"":" (moved)");
+  const S2=stateRules(St.code, S.year);
+  $("stLines").innerHTML = S2.t==="none" ? `<p>${esc(S2.note)}</p>`+taxLine("State total", St.total,"tot") : [
+    taxLine("Federal AGI", St.agi), St.muniAdd>1?taxLine(S2.muni==="all"?"Municipal bond interest added back":"Other states' municipal interest added back", St.muniAdd,"sub"):"", St.milEx?taxLine("Military retired pay subtracted", -St.milEx,"sub"):"", St.ssEx?taxLine("Social Security subtracted", -St.ssEx,"sub"):"",
+    St.d529?taxLine("529 contributions", -St.d529,"sub"):"", taxLine(St.itemized?"Itemized deductions":"Standard deduction", -St.std,"sub"), St.vaItem&&St.vaItem.reduction?taxLine(`already cut by the Pease limit (AGI over ${fmtK(St.vaItem.thr)})`, fmt$(-St.vaItem.reduction),"sub"):"", St.ex?taxLine("Exemptions", -St.ex,"sub"):"",
+    taxLine("Taxable income", St.ti,"tot"), St.credits?taxLine("Credits", -St.credits):"", taxLine("State tax", St.tax), St.local?taxLine("Local income tax (estimate)", St.local):"",
+    taxLine("State total", St.total,"tot"), `<p class="note">${esc(S2.note||"")}</p>`].join("");
+  /* every state, same income */
+  const base=projReturn(S.year);
+  const list=STATE_CODES.map(c=>{ const R=Object.assign({}, base, {state:c, localRate:null}); return {c, t:returnFor(R, S.year, S.infl).state.total}; }).sort((a,b)=>a.t-b.t);
+  $("cmpT").innerHTML=`<thead><tr><th>State</th><th class="n">State + local tax</th><th class="n">vs ${St.code}</th><th>Military retired pay</th></tr></thead><tbody>`+
+    list.map(x=>`<tr${x.c===St.code?' style="font-weight:600"':""}><td>${STATES[x.c].n}</td><td class="n">${fmt$(x.t)}</td><td class="n ${x.t-St.total>0?"neg":"pos"}">${x.c===St.code?"–":(x.t-St.total>0?"+":"")+fmt$(x.t-St.total)}</td><td class="mute">${milShort(x.c)}</td></tr>`).join("")+`</tbody>`;
+}
+function milShort(c){ const m=STATES[c].mil||{}; return m.k==="na"?"no income tax":m.k==="full"?"exempt":m.k==="pct"?fmtP(m.pct,0)+" exempt":m.k==="cap"?(m.cap===Infinity?"exempt (income limit)":fmtK(m.cap)+" exempt"):"taxed"; }
+/* the return the plan builds for a year, re-created so it can be priced in any state */
+function projReturn(y){
+  const r=rowFor(y, PROJ), a=y-HH.birthYear, kidsAges=HH.kids.map(k=>y-k.birthYear);
+  return {status:HH.status, ages:[a, spouseAge(y)].filter(v=>v!=null), kids17:kidsAges.filter(x=>x<17).length, odc:kidsAges.filter(x=>x>=17&&x<=23).length, kidsAges,
+    wages:r.united-r.k401.pre+r.k401.mbca+otherIncome(y).wages, milPay:r.mil, milAge:a, pension:otherIncome(y).pension, iraDist:r.rmd, ss:r.ss,
+    interest:r.interest, qd:r.qd, nonqd:r.nonqd, muni:r.muni, muniIn:r.muniIn, ltcg:0, itemized:itemizedFor(y),
+    c529:HH.kids.filter(k=>k.c529>0&&y-k.birthYear<18).map(k=>({ben:k.name,amt:k.c529})), n529:HH.kids.length};
+}
+
+/* ---------- PLAN ---------- */
+function drawPlan(){
+  const y=NOW_YEAR, ret=HH.birthYear+UAL_MANDATORY_AGE;
+  $("levers").innerHTML=[
+    leverRow("spend","Household spending (today's $)",50000,500000,5000,"$",onLever),
+    leverRow("retireStateYear","Move to retirement state in",y,y+40,1,"y",onLever),
+    `<div class="lv"><label for="rsSel">Retirement state</label>${stateSelect("rsSel",S.retireState)}<output></output></div>`,
+    leverRow("eqRet","Stock return (price, a year)",.03,.10,.005,"%",onLever),
+    leverRow("infl","Inflation",.01,.05,.0025,"%",onLever),
+    leverRow("cashFloor","Cash floor",0,500000,10000,"$",onLever),
+    leverRow("horizon","Show the projection to",y+1,HH.planEnd,1,"y",onLever)
+  ].join("");
+  setTimeout(()=>{ $("rsSel").onchange=e=>{ S.retireState=e.target.value; saveLevers(); onLever(); }; });
+  drawPlanBody();
+}
+function onLever(){ recompute(); drawPlanBody(); }
+function drawPlanBody(){
+  const rows=PROJ.rows.filter(r=>r.y<=S.horizon);
+  $("planChart").innerHTML=lineChart({xs:rows.map(r=>r.y), label:"Projected wealth", series:[{pts:rows.map(r=>[r.y,r.total])},{pts:rows.map(r=>[r.y,r.real]),color:"var(--faint)",dash:1,w:1.5}]});
+  $("planT").innerHTML=`<thead><tr><th>Year</th><th class="n">Age</th><th class="n">Airline</th><th class="n">Other</th><th class="n">Tax</th><th class="n">Spend</th><th class="n">Saved / drawn</th><th class="n">Investable</th></tr></thead><tbody>`+
+    rows.map(r=>`<tr><td>${r.y}</td><td class="n">${r.age}</td><td class="n">${r.united?fmtK(r.united)+(r.seat?" "+r.seat:""):"–"}</td><td class="n">${fmtK(r.mil+r.va+r.ss+r.other+r.rmd)}</td><td class="n">${fmtK(r.tax)}</td><td class="n">${fmtK(r.spend)}</td><td class="n ${r.flow<0?"neg":"pos"}">${fmtK(r.flow)}</td><td class="n">${fmtK(r.total)}</td></tr>`).join("")+`</tbody>`;
+}
+
+/* ---------- CAREER OPTIONS ---------- */
+/* The career levers in one place: last year flying, days away, the seat or fleet change (year, seat, fleet)
+   and the pay raise. They live in S like every other lever, so Plan, Home, Tax and Monte Carlo follow them. */
+const CAREER_KEYS=["lastFly","days","upgradeYear","changeSeat","changeFleet","raise"];
+function drawCareer(){
+  const y=NOW_YEAR, ret=HH.birthYear+UAL_MANDATORY_AGE;
+  if(!S.changeSeat) S.changeSeat=HH.ual.changeSeat;
+  if(!S.changeFleet) S.changeFleet=HH.ual.upgradeFleet||HH.ual.fleet;
+  const seatName=c=>c==="CA"?"Captain":"First Officer";
+  const fleets=Object.keys(UAL_FLEETS);
+  $("careerLevers").innerHTML=[
+    leverRow("lastFly","Last year flying",y-1,ret,1,"y",careerChanged),
+    leverRow("days","Days away a month",8,20,1,"d",careerChanged),
+    `<div class="lv"><span class="lab">Today</span><span class="mute">${seatName(HH.ual.seat)}, ${esc(HH.ual.fleet)}</span><output></output></div>`,
+    leverRow("upgradeYear",ualChangeLabel(),y,ret+1,1,"up",careerChanged),
+    `<div class="lv"><label>Seat after the change</label><span class="seg" id="cSeat" role="group" aria-label="Seat after the change">${["CA","FO"].map(c=>
+      `<button type="button" data-s="${c}" class="${S.changeSeat===c?"on":""}" aria-pressed="${S.changeSeat===c}">${seatName(c)}</button>`).join("")}</span><output></output></div>`,
+    `<div class="lv"><label for="cFleet">Fleet after the change</label><select id="cFleet">${fleets.map(f=>`<option ${f===S.changeFleet?"selected":""}>${esc(f)}</option>`).join("")}</select><output></output></div>`,
+    leverRow("raise","Pay raise after 2026",0,.06,.0025,"%",careerChanged)
+  ].join("");
+  setTimeout(()=>{
+    $("cSeat").onclick=e=>{ const b=e.target.closest("button[data-s]"); if(!b) return; S.changeSeat=b.dataset.s; armChange(); saveLevers(); recompute(); drawCareer(); };
+    $("cFleet").onchange=e=>{ S.changeFleet=e.target.value; armChange(); saveLevers(); recompute(); drawCareer(); };
+  });
+  drawCareerBody();
+}
+/* Picking a new seat or fleet while the change year says "No change" sets the change to next January. */
+function armChange(){
+  const u=HH.ual, changed = S.changeSeat!==u.seat || S.changeFleet!==u.fleet;
+  if(changed && !(S.upgradeYear<9999)) S.upgradeYear=NOW_YEAR+1;
+}
+function careerChanged(k){
+  recompute();
+  if(k==="upgradeYear"){ const l=document.querySelector('label[for="lv_upgradeYear"]'); if(l) l.textContent=ualChangeLabel(); }
+  drawCareerBody();
+}
+function drawCareerBody(){
+  const last=Math.min(S.lastFly, HH.birthYear+UAL_MANDATORY_AGE);
+  const rows=PROJ.rows.filter(r=>r.y>=NOW_YEAR && r.y<=last && r.united>0);
+  const r0=rows[0], tot=sum(rows,r=>r.united), awayDays=Math.max(0,last-NOW_YEAR)*12*S.days;
+  const caYears=rows.filter(r=>r.seat==="CA").length;
+  $("careerStats").innerHTML=[
+    ["money", r0?fmtK(r0.united):"–", `Airline pay ${NOW_YEAR}`, r0?`${r0.seat==="CA"?"Captain":"First Officer"}, ${esc(r0.fleet||HH.ual.fleet)}`:""],
+    ["money", fmtK(tot), "Airline pay to the end", `${NOW_YEAR}–${last}, future dollars`],
+    ["", String(caYears), "Years as Captain", rows.length?`of ${rows.length} flying`:""],
+    ["time", awayDays.toLocaleString(), "Days away from home", `from Jan ${NOW_YEAR+1}`]
+  ].map(([c,b,l,sub])=>`<div class="${c}"><b>${b}</b><span>${l}</span>${sub?`<span class="s">${sub}</span>`:""}</div>`).join("");
+  $("careerT").innerHTML=`<thead><tr><th>Year</th><th class="n">Age</th><th>Seat</th><th>Fleet</th><th class="n">Step</th><th class="n">Rate</th><th class="n">Pay</th></tr></thead><tbody>`
+    + rows.map(r=>`<tr${r.y===S.upgradeYear?' class="grp"':''}><td>${r.y}</td><td class="n">${r.age}</td><td>${r.seat==="CA"?"Captain":"FO"}</td><td>${esc(r.fleet||"")}</td><td class="n">${r.step||""}</td><td class="n">${r.rate?fmt$(r.rate):""}</td><td class="n">${fmtK(r.united)}</td></tr>`).join("")
+    + `<tr class="tot"><td colspan="6">Total</td><td class="n">${fmtK(tot)}</td></tr></tbody>`;
+  $("careerNote").textContent = `Pay is the ${(HH.ual.hours||85)} credit hours a month on your Profile at the pay table's rate for the seat, fleet and longevity step, raised ${fmtP(S.raise)} a year after 2026, and scaled by ${S.days} days away against the ${HH.ual.days} on your Profile. Longevity carries over a seat or fleet change. The highlighted row is the change year.`;
+}
+$("btnResetCareer").addEventListener("click", ()=>{
+  const fresh=leversFrom(DATA, HH); CAREER_KEYS.forEach(k=>S[k]=fresh[k]); saveLevers(); recompute(); drawCareer();
+  toast("Career options reset to your Profile tab.");
+});
+
+/* ---------- GOALS ---------- */
+var GOAL_MC=null;
+function goalMC(){ if(!GOAL_MC) GOAL_MC=mcPaths(mcJob({paths:1000})); return GOAL_MC; }
+/* What a portfolio-funded goal really costs: the sale has to cover the goal and the tax on the gain it realises. */
+function goalCost(g, y){
+  const amt=goalAmt(g, y);
+  if(g.src!=="portfolio") return {amt, gross:amt, tax:0};
+  const T=bookTotals(), gf=T.taxable>0 ? Math.max(0, 1-T.taxableCb/T.taxable) : 0, r=rowFor(y, PROJ), st=r.fed.status||HH.status;
+  const F=fedFor(y, S.infl), s=HH.status;
+  const cg = r.fed.ti>F.ltcg15[s] ? .20 : r.fed.ti>F.ltcg0[s] ? .15 : 0;
+  const rate = cg + (r.fed.agi>FED.niit.thr[s] ? FED.niit.rate : 0) + (r.state.marg||0);
+  const gross = amt/Math.max(.5, 1-gf*rate);
+  return {amt, gross, tax:gross-amt};
+}
+function editGoals(){ if(!Array.isArray(S.goals)) S.goals=HH.goals.map(g=>Object.assign({}, g)); return S.goals; }
+function goalChanged(){ saveLevers(); recompute(); GOAL_MC=null; drawGoals(); }
+function drawGoals(){
+  const G=goalList(), E=eduPlan(), T=bookTotals();
+  const mc = G.some(g=>g.src==="portfolio") ? goalMC() : null;
+  const cashAvail = T.cash - S.cashFloor;
+  let portTot=0, taxTot=0, cashTot=0;
+  const cards=G.map((g,i)=>{
+    const c=goalCost(g, g.year);
+    let status="", cls="";
+    if(g.src==="portfolio"){
+      portTot+=c.gross*g.years; taxTot+=c.tax*g.years;
+      const b=mc && mc.band[Math.max(0, Math.min(mc.band.length-1, g.year-NOW_YEAR))];
+      const ok = b ? b.p10 >= c.gross : null;
+      status = ok==null ? "" : ok ? "covered" : "at risk"; cls = ok ? "pos" : "neg";
+    } else if(g.src==="cash"){
+      cashTot+=c.amt*g.years;
+      const ok = cashTot <= cashAvail; status = ok ? "covered" : "short"; cls = ok ? "pos" : "neg";
+    } else {
+      const K=E.kids.find(k=>k.name.toLowerCase()===String(g.kid||(HH.kids[0]||{}).name||"").toLowerCase());
+      const rows=K ? K.rows.filter(x=>x.type===g.name) : [];
+      const short=sum(rows, x=>x.short);
+      status = !K ? "no child" : short>0 ? fmtK(short)+" from portfolio" : "covered"; cls = !K||short>0 ? "neg" : "pos";
+    }
+    const kidOpts = HH.kids.map(k=>`<option ${String(g.kid||"").toLowerCase()===k.name.toLowerCase()?"selected":""}>${esc(k.name)}</option>`).join("");
+    return `<div class="goal" data-i="${i}">
+      <div class="top"><input type="text" class="gname" value="${esc(g.name)}" aria-label="Goal name"><button class="x gdel" aria-label="Remove goal">Remove</button></div>
+      <div class="meta">
+        <input type="number" class="gyear" value="${g.year}" min="${NOW_YEAR}" max="${HH.planEnd}" aria-label="Year">
+        <input type="number" class="gamt" value="${Math.round(g.amount)}" step="1000" aria-label="Amount in today's dollars">
+        <select class="gsrc" aria-label="Paid from">${["portfolio","cash","529"].map(o=>`<option value="${o}" ${g.src===o?"selected":""}>${o==="529"?"529":o[0].toUpperCase()+o.slice(1)}</option>`).join("")}</select>
+        ${g.src==="529" ? `<select class="gkid" aria-label="Child">${kidOpts}</select>` : `<span class="st ${cls}">${status}</span>`}
+      </div>
+      <div class="note">${fmt$(c.amt)} in ${g.year}${g.years>1?`, each year for ${g.years} years`:""}${g.src==="portfolio" ? ` · sell ${fmtK(c.gross)}, ${fmtK(c.tax)} of it tax` : ""}${g.src==="529" ? ` · <span class="${cls}">${status}</span>` : ""}</div>
+    </div>`;
+  }).join("");
+  $("goalList").innerHTML = cards || `<p class="note">No goals yet. Add one here, or on the Goals tab of your sheet.</p>`;
+  const paid=sum(E.kids,k=>k.paid), short=sum(E.kids,k=>k.short), pots=sum(E.kids,k=>k.start);
+  $("goalStats").innerHTML=[
+    `<div><b>${fmtK(portTot+cashTot)}</b><span>Called on the adult book</span></div>`,
+    `<div class="target"><b>${fmtK(taxTot)}</b><span>Tax the sales trigger</span></div>`,
+    `<div><b>${fmtK(cashTot)}</b><span>From cash</span></div>`,
+    `<div class="money"><b>${fmtK(Math.max(0,cashAvail))}</b><span>Cash above the floor</span></div>`,
+    `<div><b>${fmtK(pots)}</b><span>In 529s today</span></div>`,
+    `<div class="money"><b>${fmtK(paid)}</b><span>Education paid by 529s</span></div>`,
+    `<div class="${short>0?"time":""}"><b>${fmtK(short)}</b><span>Education from the portfolio</span></div>`,
+    `<div><b>${HH.kids.length}</b><span>Children on the Dependents tab</span></div>`].join("");
+  const fl=[];
+  if(cashTot>0) fl.push(cashTot>cashAvail
+    ? `<div class="flag">Cash-funded goals total ${fmtK(cashTot)} but only ${fmtK(Math.max(0,cashAvail))} sits above your ${fmtK(S.cashFloor)} floor. Move the difference to Portfolio (and see its tax) or build cash first.</div>`
+    : `<div class="flag ok">Cash covers the cash-funded goals with ${fmtK(cashAvail-cashTot)} to spare above the floor.</div>`);
+  if(G.some(g=>g.src==="portfolio")) fl.push(`<div class="flag info">"Covered" means even the bad-case market (10th percentile of 1,000 paths) still holds more than the sale in that year.</div>`);
+  $("goalFlags").innerHTML=fl.join("");
+  $("eduList").innerHTML = E.kids.length ? E.kids.map(K=>{
+    const rows=K.rows;
+    const capHit=rows.some(r=>r.cap);
+    return `<details class="kid529"><summary><span><b>${esc(K.name)}</b> · ${fmtK(K.start)} in the 529 today</span><span class="${K.short>0?"neg":"pos"}">${K.short>0?fmtK(K.short)+" from portfolio":"fully funded"}</span></summary><div class="in">
+      ${rows.length ? `<table><thead><tr><th>Year</th><th>For</th><th class="n">Cost</th><th class="n">From 529</th><th class="n">From portfolio</th></tr></thead><tbody>${
+        rows.map(r=>`<tr><td>${r.y}</td><td>${esc(r.type)}</td><td class="n">${fmtK(r.want)}</td><td class="n">${fmtK(r.from529)}</td><td class="n ${r.short>0?"neg":""}">${r.short>0?fmtK(r.short):"–"}</td></tr>`).join("")}</tbody></table>` : `<p class="note">No K-12, college or 529 goals entered for ${esc(K.name)}.</p>`}
+      ${capHit?`<p class="note">K-12 tuition above $20,000 a year can't come from a 529 however large the balance, so that part is paid from the portfolio.</p>`:""}
+      <p class="note">${fmtK(K.pot)} left in the 529 at the end of the plan.</p></div></details>`;
+  }).join("") : `<p class="note">Add children on the Dependents tab of your sheet to see their 529s here.</p>`;
+  document.querySelectorAll("#goalList .goal").forEach(el=>{
+    const i=+el.dataset.i, set=(k,v)=>{ editGoals()[i][k]=v; goalChanged(); };
+    el.querySelector(".gname").onchange=e=>set("name", e.target.value);
+    el.querySelector(".gyear").onchange=e=>set("year", Math.max(NOW_YEAR, +e.target.value||NOW_YEAR));
+    el.querySelector(".gamt").onchange=e=>set("amount", Math.max(0, +e.target.value||0));
+    el.querySelector(".gsrc").onchange=e=>{ const g=editGoals()[i]; g.src=e.target.value; if(g.src==="529" && !g.kid && HH.kids[0]) g.kid=HH.kids[0].name; goalChanged(); };
+    const k=el.querySelector(".gkid"); if(k) k.onchange=e=>set("kid", e.target.value);
+    el.querySelector(".gdel").onclick=()=>{ editGoals().splice(i,1); goalChanged(); };
+  });
+}
+
+/* ---------- SETTINGS ---------- */
+function drawSettings(){
+  const c=sheetCfg(); if(c.url) $("sheetUrl").value=c.url; if(c.token) $("sheetTok").value=c.token;
+  $("setMsg").textContent = isSample() ? "No sheet linked yet — showing the sample pilot." : `Linked. Last pull: ${DATA.asOf||"—"}.`;
+}
+/* One refresh for the header button, the Book tab's button, Settings and pull-to-refresh. A toast with a
+   spinner stays up while the sheet is called, then says what came back, or why it failed. */
+var PULL_BUSY=false, PULL_AT=0;
+async function doPull(url, token, opts){
+  opts=opts||{};
+  const m=$("setMsg");
+  if(PULL_BUSY) return false;
+  if(!(url||sheetCfg().url)){
+    toast("Link your CIO Sheet first.", {action:{label:"Settings", run:()=>showTab("set")}}); return false;
+  }
+  if(opts.gesture && Date.now()-PULL_AT<20000){ toast("Your sheet was pulled a moment ago."); return false; }
+  PULL_BUSY=true;
+  const btns=["btnPull","btnSave"].map($).filter(Boolean), was=btns.map(b=>b.textContent);
+  btns.forEach(b=>{ b.disabled=true; if(b.id!=="btnSave") b.textContent="Pulling…"; });
+  toast("Pulling your CIO Sheet…", {busy:true, ms:0});
+  try{
+    if(m) m.textContent="Calling your sheet…";
+    await pullSheet(url, token);
+    toast("Calculating your plan…", {busy:true, ms:0});
+    await new Promise(r=>setTimeout(r, 30));          /* let the toast paint before the projection runs */
+    recompute(); draw();
+    PULL_AT=Date.now();
+    const PR=priorData();
+    toast(`Sheet pulled — book as of ${shortDate(DATA.asOf)}${PR&&PR.asOf&&PR.asOf!==DATA.asOf?`, measured against ${shortDate(PR.asOf)}`:""}.`, {ms:3500});
+    if(m) m.textContent=`Linked. Last pull: ${DATA.asOf||"—"}.`;
+    return true;
+  }catch(e){
+    toast("Pull failed: "+e.message, {tone:"bad", ms:8000, action:{label:"Settings", run:()=>showTab("set")}});
+    if(m) m.textContent=e.message;
+    return false;
+  }finally{
+    PULL_BUSY=false;
+    btns.forEach((b,i)=>{ b.disabled=false; b.textContent=was[i]; });
+  }
+}
+
+/* ---------- wiring ---------- */
+mountNav("home", showTab);
+$("btnPull").addEventListener("click", ()=>doPull());
+/* Pull down at the top of Home or Book to refresh, as in the CIO Workstation */
+initPullToRefresh(()=>["home","book"].includes(TAB) && !moreOpen(),
+  ()=>doPull(null, null, {gesture:true}),
+  {pull:"Pull to refresh your sheet", release:"Release to pull your sheet", busy:"Pulling your sheet…"});
+$("btnSave").addEventListener("click", ()=>{ const url=$("sheetUrl").value.trim(), token=$("sheetTok").value.trim(); store(CFG_KEY,{url,token}); doPull(url, token); });
+$("btnStamp").addEventListener("click", ()=>{
+  const v=$("btnStamp").textContent.trim();
+  const done=()=>toast("Copied: "+v);
+  /* older iOS: no clipboard API outside a secure, focused page, so copy through a hidden text box */
+  const old=()=>{ const t=document.createElement("textarea"); t.value=v; t.setAttribute("readonly",""); t.style.position="fixed"; t.style.opacity="0";
+    document.body.appendChild(t); t.select(); let ok=false; try{ ok=document.execCommand("copy"); }catch(e){} t.remove();
+    ok ? done() : toast("Couldn't copy: "+v, {ms:8000}); };
+  try{ navigator.clipboard.writeText(v).then(done, old); }catch(e){ old(); }
+});
+$("btnSample").addEventListener("click", ()=>{ useSample(); try{ localStorage.removeItem(DIVCAL_KEY); }catch(e){} DIVCAL=dcNormalise(SAMPLE.divCalendar); recompute(); toast("Showing the sample pilot."); draw(); });
+$("btnResetLv").addEventListener("click", ()=>{ resetLevers(); recompute(); drawPlan(); toast("Levers reset to your Profile tab."); });
+$("taxYear").addEventListener("input", e=>{ S.year=+e.target.value; saveLevers(); drawTax(); });
+$("polSel").addEventListener("change", e=>{
+  const was=curPolicy(); S.policy=e.target.value;
+  if(S.policy==="Custom" && !POLICIES.Custom){ POLICIES.Custom=Object.assign({}, was); saveCustom(); }
+  saveLevers(); drawAlloc();
+});
+$("driftT").addEventListener("input", e=>{ const el=e.target.closest("input.tgt"); if(el) setTarget(el.dataset.k, el.value); });
+$("donut").addEventListener("click", e=>{ const p=e.target.closest("path[data-k]"); if(p) donutPick(p.dataset.k); else if(DONUT_SEL){ DONUT_SEL=null; paintDonut(); } });
+$("allocLegend").addEventListener("click", e=>{ const r=e.target.closest("div[data-k]"); if(r) donutPick(r.dataset.k); });
+$("allocLegend").addEventListener("keydown", e=>{ if(e.key!=="Enter"&&e.key!==" ") return; const r=e.target.closest("div[data-k]"); if(r){ e.preventDefault(); donutPick(r.dataset.k); } });
+$("btnOpt").addEventListener("click", runOptimal);
+$("goalAdd").addEventListener("click", ()=>{ editGoals().push({name:"New goal", year:NOW_YEAR+1, amount:10000, src:"portfolio", kid:"", years:1, inflate:true}); goalChanged(); });
+$("goalReset").addEventListener("click", ()=>{ delete S.goals; goalChanged(); toast("Goals reset to your sheet."); });
+
+bootData(); recompute();
+if(!recall(DIVCAL_KEY) && DATA.divCalendar){ DIVCAL=dcNormalise(DATA.divCalendar); } else bootDivCal();
+if(location.hash.length>1) showTab(location.hash.slice(1)); else draw();
+registerSW();
+</script>
+</body>
+</html>

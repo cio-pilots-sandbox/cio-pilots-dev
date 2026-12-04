@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141a17">
+<title>Tax rules — CIO for pilots</title>
+<link rel="icon" href="../app/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/*@@include ui/base.css@@*/
+.kv{display:grid;grid-template-columns:minmax(150px,240px) 1fr;gap:4px 14px;font-size:14px}
+.kv dt{color:var(--mute)} .kv dd{margin:0;font-variant-numeric:tabular-nums}
+#allT td{font-size:12.5px}
+.v{color:var(--time);font-size:12px}
+</style>
+</head>
+<body>
+<header class="top" id="hdr"></header>
+<main class="wrap">
+  <h2>Tax rules — federal and all 50 states</h2>
+  <p class="lede">The rules the CIO engine uses for tax year <span id="ty"></span>, with sources. Later years are indexed with your inflation lever. A planning model, not a tax return: check anything marked <span class="v">verify</span> with the state before acting on it.</p>
+
+  <h3>Federal</h3>
+  <div class="grid2">
+    <div class="panel"><dl class="kv" id="fedKV"></dl></div>
+    <div class="panel"><div class="lv"><label for="fs">Filing status</label><select id="fs"><option value="mfj">Married filing jointly</option><option value="single">Single</option><option value="hoh">Head of household</option><option value="mfs">Married filing separately</option></select><output></output></div>
+      <div class="scroll"><table id="fedB"></table></div></div>
+  </div>
+  <p class="note" id="fedSrc"></p>
+
+  <h3>Your state, in detail</h3>
+  <div class="lv"><label for="stSel">State</label><span id="stSelBox"></span><output></output></div>
+  <div class="grid2">
+    <div class="panel"><dl class="kv" id="stKV"></dl></div>
+    <div class="panel"><div class="scroll"><table id="stB"></table></div></div>
+  </div>
+
+  <h3>Your income in every state</h3>
+  <p class="lede" id="cmpLede"></p>
+  <div class="scroll"><table id="cmpT"></table></div>
+
+  <h3>All states at a glance</h3>
+  <div class="scroll"><table id="allT"></table></div>
+  <p class="note" id="stSrc"></p>
+</main>
+<script>
+/*@@include rules-federal.js@@*/
+/*@@include rules-states.js@@*/
+/*@@include united-pay.js@@*/
+/*@@include tax.js@@*/
+/*@@include plan.js@@*/
+/*@@include sample.js@@*/
+/*@@include ui/common.js@@*/
+bootData();
+$("hdr").innerHTML=pageHeader("tax"); mountNav("more", null, "taxr");
+$("ty").textContent=FED.year;
+const ST={mfj:"joint",single:"single",hoh:"head of household",mfs:"separate"};
+function fedPaint(){
+  const s=$("fs").value;
+  $("fedKV").innerHTML=[
+    ["Standard deduction", fmt$(FED.std[s])],["Extra if 65+ (each)", fmt$(FED.addl65[s])],
+    ["Senior deduction 2025-28", `${fmt$(FED.senior.amt)} each 65+, phased out 6% over ${fmtK(FED.senior.phase[s])} MAGI`],
+    ["0% qualified dividends / LTCG to", fmt$(FED.ltcg0[s])+" taxable income"],["15% band to", fmt$(FED.ltcg15[s])],
+    ["Child tax credit", `${fmt$(FED.ctc.perChild)} per child under 17 (${fmt$(FED.ctc.refundable)} refundable); ${fmt$(FED.ctc.odc)} other dependents; phases out $50 per $1,000 over ${fmtK(FED.ctc.phase[s])}`],
+    ["SALT cap", (sc=>`${fmt$(sc.cap)} (${FED.year}), reduced 30% of MAGI over ${fmtK(sc.phaseStart)}, floor ${fmt$(FED.salt.floor)}; rises 1% a year through ${FED.salt.last}, then $10,000`)(saltFor(FED.year))],
+    ["NIIT", `3.8% over ${fmtK(FED.niit.thr[s])} MAGI (not indexed)`],["Additional Medicare", `0.9% of wages over ${fmtK(FED.addMed.thr[s])}`],
+    ["Social Security taxable", `§86 thresholds ${FED.ss86[s].slice(0,2).map(fmtK).join(" / ")} (never indexed)`],
+    ["401(k) deferral §402(g)", fmt$(FED.plan.g402)+`; catch-up ${fmt$(FED.plan.catch50)} at 50+, ${fmt$(FED.plan.catch60)} at 60-63 (Roth if prior-year wages > ${fmtK(FED.plan.rothCatchWage)})`],
+    ["§415(c) total additions", fmt$(FED.plan.c415)+" — the airline's company contribution counts against it"],["§401(a)(17) pay limit", fmt$(FED.plan.comp)],
+    ["IRA", fmt$(FED.plan.ira)+` (+${fmt$(FED.plan.iraCatch)} at 50+)`],["529 K-12 tuition", fmt$(FED.k12_529)+" per student per year (from 2026)"],
+    ["RMD age", "73 (born 1951-59), 75 (born 1960+)"],["Military retired pay","Taxable federally; SBP annuity taxable; VA disability compensation tax-free"],
+    ["Municipal bond interest","Not taxed federally and outside NIIT, but it counts toward how much Social Security is taxed (§86). Private-activity bonds can be taxed under the AMT, which the app doesn't model."]
+  ].map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("");
+  const B=FED.brackets[s]; let lo=0;
+  $("fedB").innerHTML=`<thead><tr><th>Rate</th><th class="n">Taxable income from</th><th class="n">to</th></tr></thead><tbody>`+
+    FED.rates.map((r,i)=>{ const row=`<tr><td>${fmtP(r,0)}</td><td class="n">${fmt$(lo)}</td><td class="n">${i<B.length?fmt$(B[i]):"and up"}</td></tr>`; lo=B[i]; return row; }).join("")+"</tbody>";
+}
+$("fedSrc").innerHTML="Sources: "+FED.sources.map(([t,u])=>`<a href="${u}" rel="noopener">${esc(t)}</a>`).join(" · ");
+function milText(c){
+  const m=stateRules(c, FED.year).mil||{};
+  const base = m.k==="na"?"No income tax":m.k==="full"?"Fully exempt":m.k==="pct"?fmtP(m.pct,0)+" exempt":m.k==="cap"?(m.cap===Infinity?"Exempt with income limit":"Up to "+fmt$(m.cap)+" exempt"):"Taxed";
+  return base+(m.note?" — "+m.note:"");
+}
+function p529Text(c){
+  const p=stateRules(c, FED.year).p529; if(stateRules(c, FED.year).t==="none") return "No income tax"; if(!p) return "None";
+  if(p.all) return "Full contribution deductible";
+  const per={ben:"per beneficiary",tp:"per return",ret:"per return",acct:"per account"}[p.per];
+  return p.cr ? `${fmtP(p.rate,p.rate<.1?1:0)} credit on up to ${fmt$(p.s)} single / ${fmt$(p.m)} joint ${per}` : `Deduct up to ${fmt$(p.s)} single / ${fmt$(p.m)} joint ${per}`+(p.agi?` (AGI under ${fmtK(p.agi.m)})`:"");
+}
+function topRate(c){ const S=stateRules(c, FED.year); if(S.t==="none") return S.capGains?"7% LTCG only":"0%"; const b=S.b.s; return fmtP(b[b.length-1][1],2).replace(/\.00%/,"%"); }
+function stdText(c){ const S=stateRules(c, FED.year); if(S.t==="none") return "–"; if(S.std==="fed"||S.std==="fed0") return "Federal"; if(S.std==="va"){ const v=vaStdFor(FED.year); return fmt$(v.s)+" / "+fmt$(v.m); } return (S.stdCr?"credit ":"")+fmt$(S.std[0])+" / "+fmt$(S.std[1]); }
+function ssText(c){ const S=stateRules(c, FED.year); return S.ss==="exempt"?"Exempt":S.ss==="exempt55"?"Exempt 55+":(S.ssNote||"Taxed"); }
+function muniText(c){
+  const S=stateRules(c, FED.year);
+  if(S.t==="none") return "Not taxed (no income tax)";
+  if(S.muni==="none") return "Not taxed, from any state's bonds";
+  if(S.muni==="all") return "Taxed, including most of the state's own bonds";
+  return "Other states' bonds taxed; the state's own bonds exempt"+(c==="UT"?" (Utah also exempts bonds of states that don't tax Utah's; the app taxes them)":"");
+}
+function stPaint(){
+  const c=$("stSel").value, S=stateRules(c, FED.year);
+  $("stKV").innerHTML=[["Type", S.t==="none"?"No wage income tax":S.t==="flat"?"Flat":"Graduated"],["Top rate", topRate(c)],["Standard deduction (single / joint)", stdText(c)],
+    ["Personal exemptions", S.ex?`${S.exCr?"credits ":""}${fmt$(S.ex[0])} / ${fmt$(S.ex[1])}, ${fmt$(S.ex[2])} per dependent`:"–"],
+    ["Military retired pay", milText(c)],["Social Security", ssText(c)],["Municipal bond interest", muniText(c)],["529 contributions", p529Text(c)],
+    ["State child credit", S.cc?S.cc.note:"None a pilot household would normally get"],["Local income tax", S.local?fmtP(S.local,2)+" modeled (set yours on the Profile tab)":"Not modeled"],
+    ["Notes", esc(S.note||"")],["Verify", S.v?`<span class="v">${S.v.map(esc).join("; ")}</span>`:"–"]].map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("");
+  if(S.t==="none"){ $("stB").innerHTML=`<tbody><tr><td>${esc(S.note)}</td></tr></tbody>`; return; }
+  const rows=b=>b.map(([f,r],i)=>`<tr><td>${fmtP(r,2)}</td><td class="n">${fmt$(f)}</td><td class="n">${i+1<b.length?fmt$(b[i+1][0]):"and up"}</td></tr>`).join("");
+  $("stB").innerHTML=`<thead><tr><th>Rate</th><th class="n">From</th><th class="n">To</th></tr></thead><tbody><tr class="grp"><td colspan="3">Single</td></tr>${rows(S.b.s)}<tr class="grp"><td colspan="3">Joint</td></tr>${rows(S.b.m||S.b.s)}</tbody>`;
+}
+function cmpPaint(){
+  const P=project(), y=NOW_YEAR+1, r=rowFor(y,P), a=y-HH.birthYear, kidsAges=HH.kids.map(k=>y-k.birthYear), O=otherIncome(y);
+  const R={status:HH.status, ages:[a, spouseAge(y)].filter(v=>v!=null), kids17:kidsAges.filter(x=>x<17).length, odc:kidsAges.filter(x=>x>=17&&x<=23).length, kidsAges,
+    wages:r.united-r.k401.pre+r.k401.mbca+O.wages, milPay:r.mil, milAge:a, pension:O.pension, iraDist:r.rmd, ss:r.ss, interest:r.interest, qd:r.qd, nonqd:r.nonqd, muni:r.muni, muniIn:r.muniIn,
+    itemized:itemizedFor(y), c529:HH.kids.filter(k=>k.c529>0&&y-k.birthYear<18).map(k=>({ben:k.name,amt:k.c529})), n529:HH.kids.length};
+  $("cmpLede").textContent=`${isSample()?"The sample pilot's":"Your"} projected ${y} income (AGI ${fmtK(r.agi)}${r.mil?", including "+fmtK(r.mil)+" military retired pay":""}), priced in every state. Change it on the app's Plan tab.`;
+  const list=STATE_CODES.map(c=>({c, t:returnFor(Object.assign({},R,{state:c}), y, S.infl).state.total})).sort((a,b)=>a.t-b.t);
+  $("cmpT").innerHTML=`<thead><tr><th>#</th><th>State</th><th class="n">State + local tax</th><th class="n">Effective on AGI</th></tr></thead><tbody>`+
+    list.map((x,i)=>`<tr${x.c===HH.state?' style="font-weight:600"':""}><td>${i+1}</td><td>${STATES[x.c].n}${x.c===HH.state?" (you)":""}</td><td class="n">${fmt$(x.t)}</td><td class="n">${fmtP(x.t/Math.max(1,r.agi))}</td></tr>`).join("")+"</tbody>";
+}
+$("allT").innerHTML=`<thead><tr><th>State</th><th>Top rate</th><th>Std deduction</th><th>Military retired pay</th><th>Social Security</th><th>529</th></tr></thead><tbody>`+
+  STATE_CODES.map(c=>`<tr><td>${stateRules(c, FED.year).n}${stateRules(c, FED.year).v?' <span class="v">verify</span>':""}</td><td>${topRate(c)}</td><td>${stdText(c)}</td><td>${milText(c).split(" — ")[0]}</td><td>${ssText(c).split(";")[0]}</td><td>${p529Text(c)}</td></tr>`).join("")+"</tbody>";
+$("stSrc").innerHTML="Sources: "+STATE_SOURCES.map(([t,u])=>`<a href="${u}" rel="noopener">${esc(t)}</a>`).join(" · ");
+$("stSelBox").innerHTML=stateSelect("stSel", HH.state);
+$("fs").value=HH.status; $("fs").onchange=fedPaint; $("stSel").onchange=stPaint;
+fedPaint(); stPaint(); cmpPaint();
+</script>
+</body>
+</html>
