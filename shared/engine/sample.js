@@ -5,7 +5,7 @@ var SAMPLE = {
   profile: {
     name:"Alex", birthYear:1984, spouse:"Yes", spouseName:"Jordan", spouseBirthYear:1985, filingStatus:"Married filing jointly",
     state:"Virginia", retireState:"Texas", retireStateYear:2036, lifeYou:95, lifeSpouse:95,
-    ualSeat:"FO", ualFleet:"A319/A320", ualDoh:"2022-06-15", ualHours:85, ualDays:16, ualUpgradeYear:2030, ualChangeSeat:"Captain", ualUpgradeFleet:"A319/A320",
+    ualSeat:"FO", ualFleet:"A319/A320", ualDoh:"2022-06-15", ualHours:85, ualDays:16, ualPerDiemRate:3.15, ualUpgradeYear:2030, ualChangeSeat:"Captain", ualUpgradeFleet:"A319/A320",
     ualRaise:"2.5%", ualLastYear:2040, er401k:"18%", preTax401k:0, roth401k:24500, afterTax401k:20000, erRoth:"No",
     milRetired:"Yes", milMonthly:4200, milStartAge:0, sbp:"Yes", vaMonthly:1100,
     ssYou:3200, ssClaimYou:67, ssSpouse:1600, ssClaimSpouse:67,

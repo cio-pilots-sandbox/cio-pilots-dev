@@ -458,8 +458,8 @@ test('per diem: days away × 24 × 0.82 × $3.15 a month, tax-free cash on top o
   near(r.perDiem, d * 24 * 0.82 * 3.15 * 12, 0.01);
   /* Not on the W-2: with per diem switched off the year's AGI and tax are the same, and the first year's
      saving is exactly one year of per diem smaller (2026: Profile days; nothing earlier to compound). */
-  const rate = E.UAL_PER_DIEM.rate; E.UAL_PER_DIEM.rate = 0;
-  const none = E.project(); E.UAL_PER_DIEM.rate = rate;
+  const rate = E.HH.ual.perDiemRate; E.HH.ual.perDiemRate = 0;
+  const none = E.project(); E.HH.ual.perDiemRate = rate;
   near(at(none, 2026).fed.agi, at(base, 2026).fed.agi, 0.01);
   near(at(none, 2026).tax, at(base, 2026).tax, 0.01);
   near(at(base, 2026).flow - at(none, 2026).flow, d * 24 * 0.82 * 3.15 * 12, 1);
@@ -473,6 +473,14 @@ test('per diem: days away × 24 × 0.82 × $3.15 a month, tax-free cash on top o
   assert.equal(o.united, 150000);
   near(o.perDiem, r.perDiem, 0.01);
   delete E.PAY_OVER[2028];
+  /* The Profile tab's rate replaces $3.15: at $3.50, 15 days = 15 x 24 x 0.82 x 3.50 x 12 = $12,398.40 a year */
+  near(E.ualPerDiem(15, 3.5), 12398.40, 0.01);
+  const D2 = JSON.parse(JSON.stringify(E.SAMPLE)); D2.profile.ualPerDiemRate = '$3.50';
+  E.loadData(D2);
+  near(at(E.project(), 2028).perDiem, E.HH.ual.days * 24 * 0.82 * 3.50 * 12, 0.01);
+  D2.profile.ualPerDiemRate = ''; E.loadData(D2);      /* blank on the sheet: $3.15 */
+  near(at(E.project(), 2028).perDiem, E.HH.ual.days * 24 * 0.82 * 3.15 * 12, 0.01);
+  E.loadData(E.SAMPLE);
   /* No per diem after the last year flying */
   assert.equal(at(base, E.S.lastFly + 1).perDiem, 0);
 });
