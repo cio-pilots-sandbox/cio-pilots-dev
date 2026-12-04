@@ -148,6 +148,7 @@ details.kid529 .in{padding:0 14px 10px;overflow-x:auto}
   <div class="chart" id="planChart"></div>
   <h3>Year by year</h3>
   <div class="scroll"><table id="planT"></table></div>
+  <p class="note" id="planNote"></p>
 </section>
 
 <!-- GOALS -->
@@ -537,10 +538,11 @@ function drawPlan(){
 }
 function onLever(){ recompute(); drawPlanBody(); }
 function drawPlanBody(){
-  const rows=PROJ.rows.filter(r=>r.y<=S.horizon);
+  const rows=PROJ.rows.filter(r=>r.y<=S.horizon), chg=S.upgradeYear<9999 && rows.some(r=>r.y===S.upgradeYear && r.united>0);
   $("planChart").innerHTML=lineChart({xs:rows.map(r=>r.y), label:"Projected wealth", series:[{pts:rows.map(r=>[r.y,r.total])},{pts:rows.map(r=>[r.y,r.real]),color:"var(--faint)",dash:1,w:1.5}]});
   $("planT").innerHTML=`<thead><tr><th>Year</th><th class="n">Age</th><th class="n">Airline</th><th class="n">Other</th><th class="n">Tax</th><th class="n">Spend</th><th class="n">Saved / drawn</th><th class="n">Investable</th></tr></thead><tbody>`+
-    rows.map(r=>`<tr><td>${r.y}</td><td class="n">${r.age}</td><td class="n">${r.united?fmtK(r.united+r.perDiem)+(r.seat?" "+r.seat:"")+(r.payOver?" ✎":""):"–"}</td><td class="n">${fmtK(r.mil+r.va+r.ss+r.other+r.rmd)}</td><td class="n">${fmtK(r.tax)}</td><td class="n">${fmtK(r.spend)}</td><td class="n ${r.flow<0?"neg":"pos"}">${fmtK(r.flow)}</td><td class="n">${fmtK(r.total)}</td></tr>`).join("")+`</tbody>`;
+    rows.map(r=>`<tr${chg&&r.y===S.upgradeYear?' class="grp"':''}><td>${r.y}</td><td class="n">${r.age}</td><td class="n">${r.united?fmtK(r.united+r.perDiem)+(r.payOver?" ✎":""):"–"}</td><td class="n">${fmtK(r.mil+r.va+r.ss+r.other+r.rmd)}</td><td class="n">${fmtK(r.tax)}</td><td class="n">${fmtK(r.spend)}</td><td class="n ${r.flow<0?"neg":"pos"}">${fmtK(r.flow)}</td><td class="n">${fmtK(r.total)}</td></tr>`).join("")+`</tbody>`;
+  $("planNote").textContent = chg ? `Highlighted: ${S.upgradeYear}, ${ualChangeLabel()} (set in More › Career options). Airline includes per diem.` : "Airline includes per diem.";
 }
 
 /* ---------- AIRLINE PAY, TYPED IN ----------
