@@ -13,7 +13,7 @@ function engine() {
   const ctx = { console };
   vm.createContext(ctx);
   vm.runInContext(FILES.map(f => fs.readFileSync(path.join(ROOT, 'shared/engine', f), 'utf8')).join('\n') +
-    '\n;globalThis.E={buildBook,project,bookAttribution,mortgageIntFor,get NOW_YEAR(){return NOW_YEAR},netWorth,fedTax,stateTax,returnFor,fedAgi,ualYearPay,loadData,project,mcPaths,mcJob,bookTotals,get S(){return S},get HH(){return HH},eduPlan,goalsIn,SAMPLE,STATES,FED,plan401,limits};', ctx);
+    '\n;globalThis.E={buildBook,project,bookAttribution,mortgageIntFor,get NOW_YEAR(){return NOW_YEAR},netWorth,fedTax,stateTax,returnFor,fedAgi,ualYearPay,loadData,project,mcPaths,mcJob,bookTotals,get S(){return S},get PAY_OVER(){return PAY_OVER},get HH(){return HH},eduPlan,goalsIn,SAMPLE,STATES,FED,plan401,limits};', ctx);
   return ctx.E;
 }
 const near = (a, b, tol = 0.5) => assert.ok(Math.abs(a - b) <= tol, `${a} vs ${b}`);
@@ -411,6 +411,40 @@ test('career levers: seat and fleet after the change come from the levers, not j
   assert.ok(after.rate < before.rate);                 /* a 787 First Officer earns less than an A320 Captain */
   /* Before the change year nothing moves. */
   near(at(2028).rate, E.ualYearPay(2028, Object.assign({}, E.HH.ual, { raise: E.S.raise, upgradeYear: 2030 })).rate);
+});
+
+test('airline pay typed in replaces the projection for that year only, and flows into the 401(k) and AGI', () => {
+  const E = engine();
+  E.loadData(E.SAMPLE);
+  const at = (P, y) => P.rows.find(r => r.y === y);
+  const before = E.project();
+  const proj27 = at(before, 2027).united;
+  E.PAY_OVER[2027] = 150000;
+  const after = E.project();
+  const r = at(after, 2027);
+  assert.equal(r.united, 150000);
+  assert.equal(r.payOver, true);
+  near(r.unitedProj, proj27);                          /* the projection is still shown beside it */
+  /* Sample company contribution is 18% of pay: 0.18 × 150,000 = 27,000, well under the 2027 limits */
+  near(r.k401.er, 27000);
+  /* Pre-tax deferral is a fixed dollar amount, so AGI moves by exactly the pay difference */
+  near(r.fed.agi - at(before, 2027).fed.agi, 150000 - proj27, 1);
+  /* Other years are untouched */
+  near(at(after, 2028).united, at(before, 2028).united);
+  near(at(after, 2026).united, at(before, 2026).united);
+  /* Days away scales the projection but never a typed figure */
+  E.S.days = E.HH.ual.days * 2;
+  const wide = E.project();
+  assert.equal(at(wide, 2027).united, 150000);
+  near(at(wide, 2028).united, 2 * at(before, 2028).united);
+  /* A figure for a year after the last year flying is ignored: no pay that year */
+  E.S.days = E.HH.ual.days;
+  const off = E.S.lastFly + 1;
+  E.PAY_OVER[off] = 99000;
+  assert.equal(at(E.project(), off).united, 0);
+  /* Cleared, the projection comes back */
+  delete E.PAY_OVER[2027];
+  near(at(E.project(), 2027).united, proj27);
 });
 
 test('every page builds', () => {

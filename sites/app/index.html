@@ -115,6 +115,8 @@ details.kid529 .in{padding:0 14px 10px;overflow-x:auto}
   <h2>Tax</h2>
   <p class="lede">Federal and state liability for the year you choose, from the plan's projected income. Rules for every state are on the Tax rules page, under More.</p>
   <div class="lv"><label for="taxYear">Tax year</label><input type="range" id="taxYear"><output id="taxYearO"></output></div>
+  <div class="lv payo"><label for="taxPay" id="taxPayL">Airline pay</label><input type="text" id="taxPay" inputmode="decimal" autocomplete="off" enterkeyhint="done"><button type="button" id="taxPayClr">Use projection</button></div>
+  <p class="note" id="taxPayNote"></p>
   <div class="stats" id="taxStats"></div>
   <div class="grid2">
     <div class="panel"><h3 style="margin-top:0">Federal</h3><div id="fedLines"></div></div>
@@ -134,6 +136,7 @@ details.kid529 .in{padding:0 14px 10px;overflow-x:auto}
   <div class="stats" id="careerStats"></div>
   <h3>Airline pay, year by year</h3>
   <div class="scroll"><table id="careerT"></table></div>
+  <div class="acts"><button id="btnClearPay" hidden>Use the projection for every year</button></div>
   <p class="note" id="careerNote"></p>
 </section>
 
@@ -473,6 +476,7 @@ function drawTax(){
   const el=$("taxYear"); el.min=NOW_YEAR; el.max=Math.min(HH.planEnd, NOW_YEAR+40); el.value=S.year;
   $("taxYearO").textContent=S.year;
   const r=rowFor(S.year, PROJ), F=r.fed, St=r.state;
+  drawPayOver(r);
   const gross=r.united+r.mil+r.ss+r.other+r.div+r.interest+r.rmd+r.va;
   $("taxStats").innerHTML=[
     `<div class="target"><b>${fmtK(r.tax)}</b><span>Total income tax ${S.year}</span></div>`,
@@ -480,7 +484,7 @@ function drawTax(){
     `<div><b>${fmtP(F.marg,0)}</b><span>Federal marginal</span></div>`,
     `<div><b>${fmtK(F.agi)}</b><span>AGI</span></div>`].join("");
   $("fedLines").innerHTML=[
-    taxLine("Airline pay", r.united), r.k401.pre?taxLine("less pre-tax 401(k)", -r.k401.pre,"sub"):"", r.k401.mbca?taxLine("plus excess company contribution (cash)", r.k401.mbca,"sub"):"",
+    taxLine(r.payOver?"Airline pay (your figure)":"Airline pay", r.united), r.k401.pre?taxLine("less pre-tax 401(k)", -r.k401.pre,"sub"):"", r.k401.mbca?taxLine("plus excess company contribution (cash)", r.k401.mbca,"sub"):"",
     r.mil?taxLine("Military retired pay", r.mil):"", r.other?taxLine("Other income", r.other):"", r.ss?taxLine("Social Security (taxable part)", F.ssTax):"",
     r.rmd?taxLine("IRA / 401(k) distributions", r.rmd):"", taxLine("Dividends and interest", r.qd+r.nonqd+r.interest),
     r.muni>1?taxLine("Municipal bond interest", fmt$(r.muni)+" tax-free","sub"):"",
@@ -535,8 +539,35 @@ function drawPlanBody(){
   const rows=PROJ.rows.filter(r=>r.y<=S.horizon);
   $("planChart").innerHTML=lineChart({xs:rows.map(r=>r.y), label:"Projected wealth", series:[{pts:rows.map(r=>[r.y,r.total])},{pts:rows.map(r=>[r.y,r.real]),color:"var(--faint)",dash:1,w:1.5}]});
   $("planT").innerHTML=`<thead><tr><th>Year</th><th class="n">Age</th><th class="n">Airline</th><th class="n">Other</th><th class="n">Tax</th><th class="n">Spend</th><th class="n">Saved / drawn</th><th class="n">Investable</th></tr></thead><tbody>`+
-    rows.map(r=>`<tr><td>${r.y}</td><td class="n">${r.age}</td><td class="n">${r.united?fmtK(r.united)+(r.seat?" "+r.seat:""):"–"}</td><td class="n">${fmtK(r.mil+r.va+r.ss+r.other+r.rmd)}</td><td class="n">${fmtK(r.tax)}</td><td class="n">${fmtK(r.spend)}</td><td class="n ${r.flow<0?"neg":"pos"}">${fmtK(r.flow)}</td><td class="n">${fmtK(r.total)}</td></tr>`).join("")+`</tbody>`;
+    rows.map(r=>`<tr><td>${r.y}</td><td class="n">${r.age}</td><td class="n">${r.united?fmtK(r.united)+(r.seat?" "+r.seat:"")+(r.payOver?" ✎":""):"–"}</td><td class="n">${fmtK(r.mil+r.va+r.ss+r.other+r.rmd)}</td><td class="n">${fmtK(r.tax)}</td><td class="n">${fmtK(r.spend)}</td><td class="n ${r.flow<0?"neg":"pos"}">${fmtK(r.flow)}</td><td class="n">${fmtK(r.total)}</td></tr>`).join("")+`</tbody>`;
 }
+
+/* ---------- AIRLINE PAY, TYPED IN ----------
+   Real pay is choppy (trips picked up or dropped, premium pay, a slow month), so a pilot can type the year's
+   airline pay over the straight-line projection: on the Tax tab for the tax year, or any year in Career options.
+   The figure replaces the projection for that year everywhere: tax, 401(k), Plan, Goals and Monte Carlo. */
+function payMoney(n){ return "$"+Math.round(n).toLocaleString("en-US"); }
+function applyPay(y, text){
+  const v=parsePay(text);
+  if(Number.isNaN(v)){ toast("Type the year's airline pay as a number, like 131,500 or 131.5k."); return false; }
+  setPayOver(y, v);
+  recompute();
+  toast(v==null ? `Airline pay ${y} is back to the projection.` : `Airline pay ${y} set to ${payMoney(v)}.`);
+  return true;
+}
+function drawPayOver(r){
+  const y=S.year, el=$("taxPay"), flying = r.y===y && (r.days>0 || r.payOver);
+  $("taxPayL").textContent=`Airline pay ${y}`;
+  el.disabled=!flying; $("taxPayClr").disabled=!r.payOver;
+  el.value = r.payOver ? payMoney(r.united) : "";
+  el.placeholder = flying ? payMoney(r.unitedProj)+" projected" : "not flying";
+  $("taxPayNote").textContent = !flying ? `You aren't flying in ${y} on the plan, so there is no airline pay to change.`
+    : r.payOver ? `Your figure replaces the projection of ${payMoney(r.unitedProj)} for ${y} on every page. Clear the box or tap Use projection to go back.`
+    : `Projected from the pay table. If your pay runs higher or lower, type the year's gross airline pay (before 401(k)) to use it instead.`;
+}
+$("taxPay").addEventListener("change", e=>{ if(applyPay(S.year, e.target.value)) draw(); else drawTax(); });
+$("taxPay").addEventListener("keydown", e=>{ if(e.key==="Enter") e.target.blur(); });
+$("taxPayClr").addEventListener("click", ()=>{ applyPay(S.year, ""); draw(); });
 
 /* ---------- CAREER OPTIONS ---------- */
 /* The career levers in one place: last year flying, days away, the seat or fleet change (year, seat, fleet)
@@ -585,11 +616,21 @@ function drawCareerBody(){
     ["", String(caYears), "Years as Captain", rows.length?`of ${rows.length} flying`:""],
     ["time", awayDays.toLocaleString(), "Days away from home", `from Jan ${NOW_YEAR+1}`]
   ].map(([c,b,l,sub])=>`<div class="${c}"><b>${b}</b><span>${l}</span>${sub?`<span class="s">${sub}</span>`:""}</div>`).join("");
-  $("careerT").innerHTML=`<thead><tr><th>Year</th><th class="n">Age</th><th>Seat</th><th>Fleet</th><th class="n">Step</th><th class="n">Rate</th><th class="n">Pay</th></tr></thead><tbody>`
-    + rows.map(r=>`<tr${r.y===S.upgradeYear?' class="grp"':''}><td>${r.y}</td><td class="n">${r.age}</td><td>${r.seat==="CA"?"Captain":"FO"}</td><td>${esc(r.fleet||"")}</td><td class="n">${r.step||""}</td><td class="n">${r.rate?fmt$(r.rate):""}</td><td class="n">${fmtK(r.united)}</td></tr>`).join("")
-    + `<tr class="tot"><td colspan="6">Total</td><td class="n">${fmtK(tot)}</td></tr></tbody>`;
-  $("careerNote").textContent = `Pay is the ${(HH.ual.hours||85)} credit hours a month on your Profile at the pay table's rate for the seat, fleet and longevity step, raised ${fmtP(S.raise)} a year after 2026, and scaled by ${S.days} days away against the ${HH.ual.days} on your Profile. Longevity carries over a seat or fleet change. The highlighted row is the change year.`;
+  const nOver=rows.filter(r=>r.payOver).length;
+  $("careerT").innerHTML=`<thead><tr><th>Year</th><th class="n">Age</th><th>Seat</th><th>Fleet</th><th class="n">Step</th><th class="n">Rate</th><th class="n">Projected</th><th class="n">Your pay</th></tr></thead><tbody>`
+    + rows.map(r=>`<tr${r.y===S.upgradeYear?' class="grp"':''}><td>${r.y}</td><td class="n">${r.age}</td><td>${r.seat==="CA"?"Captain":"FO"}</td><td>${esc(r.fleet||"")}</td><td class="n">${r.step||""}</td><td class="n">${r.rate?fmt$(r.rate):""}</td><td class="n${r.payOver?" mute":""}">${fmtK(r.unitedProj)}</td>`
+      + `<td class="n"><input type="text" class="payc" data-y="${r.y}" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="same" value="${r.payOver?payMoney(r.united):""}" aria-label="Your airline pay ${r.y}"></td></tr>`).join("")
+    + `<tr class="tot"><td colspan="7">Total the plan uses</td><td class="n">${fmtK(tot)}</td></tr></tbody>`;
+  $("careerT").querySelectorAll("input.payc").forEach(el=>{
+    el.addEventListener("change", ()=>{ applyPay(+el.dataset.y, el.value); drawCareerBody(); });
+    el.addEventListener("keydown", e=>{ if(e.key==="Enter") el.blur(); });
+  });
+  $("btnClearPay").hidden=!nOver;
+  $("careerNote").textContent = `Pay is the ${(HH.ual.hours||85)} credit hours a month on your Profile at the pay table's rate for the seat, fleet and longevity step, raised ${fmtP(S.raise)} a year after 2026, and scaled by ${S.days} days away against the ${HH.ual.days} on your Profile. Longevity carries over a seat or fleet change. The highlighted row is the change year. Type a figure under Your pay to use your own number for a year instead of the projection (gross, before 401(k)); leave it blank to keep the projection.`;
 }
+$("btnClearPay").addEventListener("click", ()=>{
+  Object.keys(PAY_OVER).forEach(y=>setPayOver(y, null)); recompute(); drawCareerBody(); toast("Airline pay is back to the projection for every year.");
+});
 $("btnResetCareer").addEventListener("click", ()=>{
   const fresh=leversFrom(DATA, HH); CAREER_KEYS.forEach(k=>S[k]=fresh[k]); saveLevers(); recompute(); drawCareer();
   toast("Career options reset to your Profile tab.");

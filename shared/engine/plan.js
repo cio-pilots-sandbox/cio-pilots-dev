@@ -10,6 +10,7 @@ var HH = null;            /* household built from DATA.profile */
 var BOOK = [];            /* holdings: {acct, t, sh, px, mv, cb, div, c, bucket, owner} */
 var PROPERTY = [];        /* real estate: {name, owner, use, value, debt, rate, payment, payoff} */
 var S = {};               /* live levers */
+var PAY_OVER = {};        /* airline pay the pilot typed in, by year ({2026: 131000}); replaces the projection that year */
 var NOW_YEAR = (typeof CIO_TODAY!=="undefined" && CIO_TODAY) ? CIO_TODAY.getFullYear() : new Date().getFullYear();
 
 /* ---------- profile parsing ---------- */
@@ -326,9 +327,13 @@ function unitedPay(y){
   const p = Object.assign({}, HH.ual, {raise:S.raise, upgradeYear:S.upgradeYear && S.upgradeYear<9999 ? S.upgradeYear : null,
     changeSeat: S.changeSeat || HH.ual.changeSeat, upgradeFleet: S.changeFleet || HH.ual.upgradeFleet});
   const r = ualYearPay(y, p);
-  const scale = y > NOW_YEAR && HH.ual.days>0 ? S.days/HH.ual.days : 1;
-  return Object.assign({}, r, {pay:r.pay*scale, on:r.pay>0, daysAway:12*S.days});
+  const scale = y > NOW_YEAR && HH.ual.days>0 ? S.days/HH.ual.days : 1, proj = r.pay*scale;
+  /* A figure the pilot typed in for a year they fly replaces the projection outright: no raise, no days scaling. */
+  const o = payOverFor(y);
+  if(o!=null) return Object.assign({}, r, {pay:o, proj, over:true, on:true, daysAway:12*S.days});
+  return Object.assign({}, r, {pay:proj, proj, over:false, on:r.pay>0, daysAway:12*S.days});
 }
+function payOverFor(y){ const v=PAY_OVER && PAY_OVER[y]; return typeof v==="number" && isFinite(v) && v>=0 ? v : null; }
 function ssFactor(a){
   const m=Math.round((a-67)*12);
   if(m>=0) return 1+Math.min(m,36)*(2/3)/100;
@@ -530,7 +535,7 @@ function project(over){
       tx *= 1+priceRet; pre *= g; roth *= g;
       edu = E.pots;
       const total = tx+pre+roth+cash;
-      rows.push({y, age:a, spouseAge:spouseAge(y), mortInt:base.itemized.mortgageInt, qd, nonqd, muni, muniIn, united:U.pay, seat:U.seat, fleet:U.fleet, step:U.step, rate:U.rate, days:U.on?12*S.days:0,
+      rows.push({y, age:a, spouseAge:spouseAge(y), mortInt:base.itemized.mortgageInt, qd, nonqd, muni, muniIn, united:U.pay, unitedProj:U.proj||0, payOver:!!U.over, seat:U.seat, fleet:U.fleet, step:U.step, rate:U.rate, days:U.on?12*S.days:0,
         k401:P, mil:M.pay+O.mil, va:M.va+O.va, ss, other:O.wages+O.se+O.pension+O.rental+O.taxable+O.taxFree, rmd,
         div, interest, spend, goals:G, fed:R.fed, state:R.state, tax:R.total, agi:R.agi, flow, sold, fromCash, fromPre, fromRoth,
         tx, cb, pre, roth, cash, edu, total, real: total/inflIdx(y), netOut: need+fromPre+rmd, portTax, drag: pool0>0 ? portTax/pool0 : 0, contrib: P.pre+P.roth+P.aft+P.er});
