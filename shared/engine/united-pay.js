@@ -4,8 +4,9 @@
    Central. Each pilot can replace these with the rates on their own Pay_Rates sheet (for example a
    blended fleet rate) in the CIO Sheet's United Pay tab; whatever the sheet sends wins.
 
-   Pay for a year = hourly rate x credit hours a month x 12, where the rate changes on the pilot's
-   longevity anniversary (date of hire) and on an upgrade. Rates rise by the "raise after 2026"
+   Pay for a year = the sum of twelve months of credit hours x that month's hourly rate. A month is paid at
+   the longevity step in effect at its end, so the anniversary month (date of hire on the Profile) is the first
+   month at the new step; the seat and fleet change from January of the change year. Rates rise by the "raise after 2026"
    assumption every January after the table's year, including after the scale tops out at year 12.
    Checked December 2026: no official 2027 table found. One pay site (Rotate) lists a January 2027
    bid-period raise of 3.0% (widebody CA yr 12 $498.25, narrowbody FO yr 1 $129.29), not confirmed
@@ -60,8 +61,14 @@ function ualTableYear(){ return +String(UAL_PAY.effective||"2026").slice(0,4) ||
 /* Hourly rate on a given date. Longevity year 1 begins on the date of hire; it steps on each
    anniversary and stops at 12. From January of the change year (Profile: seat or fleet change year) the pilot
    flies the seat and fleet after the change; longevity carries over, as it does at United. */
+/* A date of hire as a local date: "2025-12-02" is December 2 wherever the phone is, not midnight UTC. */
+function ualDate(v){
+  if(v instanceof Date) return v;
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(v||""));
+  return m ? new Date(+m[1], +m[2]-1, +m[3]) : new Date(v);
+}
 function ualRateOn(date, p){
-  const doh = p.doh instanceof Date ? p.doh : new Date(p.doh);
+  const doh = ualDate(p.doh);
   let yrs = date.getFullYear()-doh.getFullYear();
   const anniv = new Date(date.getFullYear(), doh.getMonth(), doh.getDate());
   if(date < anniv) yrs -= 1;
@@ -73,22 +80,30 @@ function ualRateOn(date, p){
   const n = Math.max(0, date.getFullYear()-ualTableYear());
   return {rate: base*Math.pow(1+(p.raise||0), n), step, seat, fleet};
 }
-/* A calendar year's pay: rate before and after the anniversary, weighted by days. */
+/* A calendar year's pay, month by month: each month's credit hours at the rate for the step in effect at the
+   month's end. In the year of hire, the hire month is paid from the date of hire (by days) and earlier months
+   not at all. step and rate are the step that applies in most of the year's paid months and its table rate. */
 function ualYearPay(y, p){
   if(!p || !p.doh) return {pay:0, hours:0, rate:0, step:0, seat:"", days:0};
-  const hrs = (p.hours||85)*12;
-  const doh = new Date(p.doh);
-  const jan1 = new Date(y,0,1), dec31 = new Date(y,11,31), anniv = new Date(y, doh.getMonth(), doh.getDate());
-  const dayMs = 86400000, days = Math.round((dec31-jan1)/dayMs)+1;
-  const a = ualRateOn(jan1, p), b = ualRateOn(new Date(Math.max(+anniv, +jan1)), p);
-  const after = anniv>jan1 ? Math.round((dec31-anniv)/dayMs)+1 : days;
-  const share = after/days;
-  let rate = a.rate*(1-share) + b.rate*share;
-  /* first year: only from the date of hire */
-  let frac = 1;
-  if(y===doh.getFullYear()) frac = (Math.round((dec31-doh)/dayMs)+1)/days;
-  if(y<doh.getFullYear()) frac = 0;
-  return {pay: rate*hrs*frac, hours: hrs*frac, rate, step:b.step, seat:b.seat, fleet:b.fleet, share};
+  const mh = p.hours||85;
+  const doh = ualDate(p.doh);
+  let pay=0, hours=0, last=null;
+  const months={};                       /* step -> {n, info} */
+  for(let m=0; m<12; m++){
+    const end = new Date(y, m+1, 0), dim = end.getDate();
+    let frac = 1;
+    if(end < doh) frac = 0;
+    else if(y===doh.getFullYear() && m===doh.getMonth()) frac = (dim-doh.getDate()+1)/dim;
+    if(!frac) continue;
+    const r = ualRateOn(end, p);
+    pay += r.rate*mh*frac; hours += mh*frac; last = r;
+    const k = months[r.step] || (months[r.step] = {n:0, r});
+    k.n += frac;
+  }
+  if(!last) return {pay:0, hours:0, rate:0, step:0, seat:"", days:0};
+  /* the step paid in most months; a tie goes to the later step */
+  const main = Object.values(months).reduce((a,b)=> b.n>=a.n ? b : a).r;
+  return {pay, hours, rate:main.rate, step:main.step, seat:main.seat, fleet:main.fleet};
 }
 /* Load rates from the sheet's United Pay block, if present: {effective, categories:{KEY:{CA:[...],FO:[...]}}} */
 function takeUnitedPay(block){

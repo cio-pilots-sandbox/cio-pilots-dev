@@ -81,16 +81,26 @@ test('Social Security: §86 thresholds, 85% cap', () => {
   near(A.ssTax, Math.min(.85 * 40000, .85 * (120000 - 44000) + 6000));
 });
 
-test('United pay blends two longevity steps around the anniversary, with the January raise', () => {
+test('United pay goes month by month: the anniversary month is the first at the new step, with the January raise', () => {
   const E = engine();
   const p = { doh: new Date(2022, 5, 15), seat: 'FO', fleet: 'A319/A320', hours: 85, raise: .025 };
   const r = E.ualYearPay(2027, p);
-  /* Jan 1-Jun 14 at year 5 ($235.86), Jun 15-Dec 31 (200 days) at year 6 ($241.75); 2027 is one raise past the 2026 table */
-  const hand = (235.86 * 165 + 241.75 * 200) / 365 * 1.025 * 85 * 12;
-  near(r.pay, hand, 1);
+  /* Jan-May (5 months) at year 5 ($235.86), Jun-Dec (7 months) at year 6 ($241.75), 85 hours a month;
+     2027 is one raise past the 2026 table */
+  near(r.pay, (5 * 235.86 + 7 * 241.75) * 85 * 1.025, 0.01);
+  /* the table shows the step paid in most months (6) and its rate */
+  assert.equal(r.step, 6); near(r.rate, 241.75 * 1.025, 0.001);
   const up = E.ualYearPay(2031, Object.assign({}, p, { upgradeYear: 2030 }));
-  /* 2031: Jan-Jun 14 captain year 9 ($379.59), then year 10 ($382.47); five raises */
-  near(up.pay, (379.59 * 165 + 382.47 * 200) / 365 * Math.pow(1.025, 5) * 1020, 1);
+  /* 2031: Jan-May captain year 9 ($379.59), Jun-Dec year 10 ($382.47); five raises */
+  near(up.pay, (5 * 379.59 + 7 * 382.47) * 85 * Math.pow(1.025, 5), 0.01);
+  /* Hired 2025-12-02, narrowbody FO, 80 hours, no raise. 2026: Jan-Nov step 1 ($125.52), December step 2 ($192.22):
+     11 x 125.52 x 80 + 192.22 x 80 = 110,457.60 + 15,377.60 = 125,835.20. Step 1 is most of the year. */
+  const h = E.ualYearPay(2026, { doh: '2025-12-02', seat: 'FO', fleet: 'A319/A320', hours: 80, raise: 0 });
+  near(h.pay, 125835.20, 0.01);
+  assert.equal(h.step, 1); near(h.rate, 125.52, 0.001);
+  /* Hire year: hired Dec 2, 2025, so December is paid for 30 of 31 days at step 1 and nothing before it */
+  const h0 = E.ualYearPay(2025, { doh: '2025-12-02', seat: 'FO', fleet: 'A319/A320', hours: 80, raise: 0 });
+  near(h0.pay, 125.52 * 80 * 30 / 31, 0.01);
 });
 
 test('§415(c): company contribution goes first, excess paid as cash', () => {
