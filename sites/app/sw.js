@@ -1,5 +1,5 @@
 /* CIO for pilots — network-first shell, so fixes land; the cache keeps it working offline. */
-const VER = "cio-public-17";
+const VER = "cio-public-18";
 const PRECACHE = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(VER).then(c => c.addAll(PRECACHE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

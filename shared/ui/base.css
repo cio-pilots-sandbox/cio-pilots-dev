@@ -62,6 +62,9 @@ label.f{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
 .seg button{border:0;border-radius:0;min-height:36px;font-weight:500;color:var(--mute);background:transparent}
 .seg button.on{background:var(--tile);color:var(--ink);font-weight:600}
 .lv .seg{justify-self:start}
+input.payc{width:7.5em;text-align:right;padding:4px 6px;font-size:14px}
+.lv.payo{grid-template-columns:190px minmax(0,1fr) auto}
+@media(max-width:620px){.lv.payo{grid-template-columns:minmax(0,1fr) auto}.lv.payo label{grid-column:1/-1}}
 @media(max-width:620px){.lv{grid-template-columns:1fr auto}.lv input[type=range],.lv select,.lv .seg{grid-column:1/-1;grid-row:2}
   .lv .seg{display:flex}.lv .seg button{flex:1}}
 .bar{height:10px;background:var(--tile);border-radius:5px;position:relative;overflow:hidden}

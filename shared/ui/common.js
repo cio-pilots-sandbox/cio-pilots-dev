@@ -18,7 +18,29 @@ function bootData(){
   loadData(D);
   const L = recall(LEVER_KEY);
   if(L && L.forProfile===profileStamp()) Object.assign(S, L.S||{});
+  restorePayOver();
   return D;
+}
+/* Airline pay the pilot typed in, year by year. It has its own key so it outlives a new pull and a lever reset
+   (levers are dropped whenever the Profile changes); it is cleared only for the sample pilot or a different sheet. */
+var PAY_KEY = "cio.public.payOver.v1";
+function restorePayOver(){
+  const P = recall(PAY_KEY);
+  PAY_OVER = P && P.over && !isSample() && (!P.sheet || !DATA.sheet || P.sheet===DATA.sheet) ? P.over : {};
+}
+function setPayOver(y, v){
+  if(v==null) delete PAY_OVER[y]; else PAY_OVER[y]=Math.round(v);
+  if(isSample()) return;               /* the sample pilot's figures live only until the page reloads */
+  if(Object.keys(PAY_OVER).length) store(PAY_KEY, {sheet:(DATA&&DATA.sheet)||"", over:PAY_OVER});
+  else try{ localStorage.removeItem(PAY_KEY); }catch(e){}
+}
+/* "$131,500", "131500", "131.5k" → 131500; blank → null (back to the projection); nonsense → NaN. */
+function parsePay(t){
+  const s=String(t==null?"":t).trim().toLowerCase().replace(/[$,\s]/g,"");
+  if(!s) return null;
+  const m=/^(\d+(?:\.\d+)?)(k|m)?$/.exec(s);
+  if(!m) return NaN;
+  return +m[1]*(m[2]==="k"?1e3:m[2]==="m"?1e6:1);
 }
 function profileStamp(){ return DATA && DATA.profile ? JSON.stringify(DATA.profile).length+":"+(DATA.asOf||"") : "sample"; }
 function saveLevers(){ store(LEVER_KEY, {forProfile:profileStamp(), S}); }
@@ -43,6 +65,7 @@ async function pullSheet(url, token){
   keepPrior(recall(STORE_KEY), D);
   store(STORE_KEY, D);
   loadData(D);
+  restorePayOver();
   if(typeof takeDivCal==="function" && D.divCalendar){ try{ takeDivCal(D); }catch(e){} }
   return D;
 }
@@ -55,7 +78,7 @@ function keepPrior(old, D){
   store(PRIOR_KEY, {asOf:old.asOf, portfolio:old.portfolio});
 }
 function priorData(){ return isSample() ? (SAMPLE.prior||null) : recall(PRIOR_KEY); }
-function useSample(){ try{ localStorage.removeItem(STORE_KEY); localStorage.removeItem(LEVER_KEY); localStorage.removeItem(PRIOR_KEY); }catch(e){} loadData(SAMPLE); }
+function useSample(){ try{ localStorage.removeItem(STORE_KEY); localStorage.removeItem(LEVER_KEY); localStorage.removeItem(PRIOR_KEY); localStorage.removeItem(PAY_KEY); }catch(e){} PAY_OVER={}; loadData(SAMPLE); }
 
 /* Toasts, as in the CIO Workstation: a short status line above the tab bar, with an optional action
    ("Open", "Undo") and a red tone for failures. toast(msg, ms) still works. {ms:0} keeps it up until
