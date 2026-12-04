@@ -480,8 +480,8 @@ function drawTax(){
   const gross=r.united+r.mil+r.ss+r.other+r.div+r.interest+r.rmd+r.va;
   $("taxStats").innerHTML=[
     `<div class="target"><b>${fmtK(r.tax)}</b><span>Total income tax ${S.year}</span></div>`,
-    `<div><b>${fmtP(r.tax/Math.max(1,gross))}</b><span>of all income incl. tax-free</span></div>`,
-    `<div><b>${fmtP(F.marg,0)}</b><span>Federal marginal</span></div>`,
+    `<div><b>${fmtP(r.tax/Math.max(1,gross))}</b><span>Effective tax rate</span><span class="s">federal + state tax ÷ all income, incl. tax-free</span></div>`,
+    `<div><b>${fmtP(F.marg,0)}</b><span>Federal tax bracket</span><span class="s">marginal rate on your next dollar</span></div>`,
     `<div><b>${fmtK(F.agi)}</b><span>AGI</span></div>`].join("");
   $("fedLines").innerHTML=[
     taxLine(r.payOver?"Airline pay (your figure)":"Airline pay", r.united), r.k401.pre?taxLine("less pre-tax 401(k)", -r.k401.pre,"sub"):"", r.k401.mbca?taxLine("plus excess company contribution (cash)", r.k401.mbca,"sub"):"",
