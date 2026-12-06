@@ -186,6 +186,7 @@ test('529: K-12 draws are capped at $20,000 a year; the rest and any 529 shortfa
   const E = engine();
   const D = JSON.parse(JSON.stringify(E.SAMPLE));
   D.profile.inflation = 0;
+  D.profile.return529 = '6%';
   const Y = new Date().getFullYear();
   D.dependents = [{ name: 'Kid', birthYear: Y - 10, c529: 0, bal529: 100000, k12Tuition: 30000, k12Start: Y + 1, k12End: Y + 1 }];
   D.goals = [];
@@ -201,6 +202,28 @@ test('529: K-12 draws are capped at $20,000 a year; the rest and any 529 shortfa
   D.dependents[0].k12Tuition = 0; E.loadData(D);
   const without = E.project().rows.find(x => x.y === Y + 1).spend;
   near(withK12 - without, 10000);
+});
+
+test('529s grow at the stock return plus 1% and college costs rise with inflation unless the Profile says otherwise', () => {
+  const E = engine();
+  const D = JSON.parse(JSON.stringify(E.SAMPLE));
+  D.profile.inflation = '3%';
+  D.profile.equityReturn = '5%';
+  const Y = new Date().getFullYear();
+  D.dependents = [{ name: 'Kid', birthYear: Y - 16, c529: 0, bal529: 100000, collegeCost: 10000, collegeStart: Y + 2, collegeYears: 1 }];
+  D.goals = [];
+  E.loadData(D);
+  let r = E.eduPlan().kids[0].rows[0];
+  /* by hand: 100,000 x 1.06^2 = 112,360 in the pot; 10,000 x 1.03^2 = 10,609 of college */
+  near(r.want, 10609);
+  near(E.eduPlan().byYear[Y + 2].pots, 112360 - 10609);
+  /* Profile rows: 9% in the 529, college 2% above inflation: 100,000 x 1.09^2 = 118,810; 10,000 x 1.05^2 = 11,025 */
+  D.profile.return529 = '9%';
+  D.profile.collegeOverInflation = '2%';
+  E.loadData(D);
+  r = E.eduPlan().kids[0].rows[0];
+  near(r.want, 11025);
+  near(E.eduPlan().byYear[Y + 2].pots, 118810 - 11025);
 });
 
 test('a 529 goal larger than the pot sends the remainder to the portfolio', () => {

@@ -96,6 +96,9 @@ function leversFrom(D, hh){
     spend: num(p.spending, 150000), cashFloor: num(p.cashFloor, 50000),
     infl: pct(p.inflation, .025), cola: pct(p.cola, .025), eqRet: pct(p.equityReturn, .07),
     cashY: pct(p.cashYield, .035), raise: hh.ual.raise,
+    /* 529s: blank Profile rows mean the stock return plus 1% of dividends (529s for young children sit mostly in
+       stock funds) and college costs that rise with inflation. */
+    ret529: pct(p.return529, pct(p.equityReturn, .07)+.01), collegeOver: pct(p.collegeOverInflation, 0),
     state: hh.state, retireState: hh.retireState||hh.state, retireStateYear: hh.retireStateYear||hh.ual.lastYear+1,
     pre401: hh.k401.pre, roth401: hh.k401.roth, aft401: hh.k401.aft, turnover: .03, vaExtend: 0
   };
@@ -411,7 +414,6 @@ function stateFor(y){ return y>=S.retireStateYear ? S.retireState : S.state; }
 /* Goals. The sheet's Goals tab seeds them; the phone can edit a copy (S.goals) without touching the sheet. */
 function goalList(){ return Array.isArray(S.goals) ? S.goals : HH.goals; }
 var K12_529_CAP = FED.k12_529;    /* per student per year, not indexed */
-var RET_529 = .06;                /* 529 growth assumption */
 function goalAmt(g, y){ return g.amount*(g.inflate?inflIdx(y):1); }
 /* Portfolio- and cash-funded goals in a year. 529 goals are handled per child by eduPlan(). */
 function goalsIn(y){
@@ -422,8 +424,9 @@ function goalsIn(y){
   }
   return {port, cash};
 }
-/* Each child's 529, year by year: it grows, takes that year's contribution while the child is under 18,
-   then pays K-12 tuition (at most $20,000 a year, the federal limit for K-12), college costs, and any
+/* Each child's 529, year by year: it grows at S.ret529, takes that year's contribution while the child is under 18,
+   then pays K-12 tuition (at most $20,000 a year, the federal limit for K-12), college costs (today's dollars,
+   grown at inflation plus S.collegeOver), and any
    529-funded goal for that child. Whatever the pot cannot pay comes from the portfolio. */
 function kidPot(k){
   if(k.bal529>0) return k.bal529;
@@ -436,12 +439,12 @@ function eduPlan(){
     let yShort=0, yPaid=0, yContrib=0;
     HH.kids.forEach((k,i)=>{
       const K=kids[i];
-      if(y>NOW_YEAR) K.pot*=1+RET_529;
+      if(y>NOW_YEAR) K.pot*=1+S.ret529;
       const c = k.c529>0 && y-k.birthYear<18 ? k.c529 : 0;
       K.pot+=c; yContrib+=c;
       const calls=[];
       if(k.k12 && k.k12Start && y>=k.k12Start && y<=(k.k12End||k.k12Start)) calls.push({type:"K-12 tuition", want:k.k12*inflIdx(y), cap:K12_529_CAP});
-      if(k.college && y>=k.collegeStart && y<k.collegeStart+k.collegeYears) calls.push({type:"College", want:k.college*Math.pow(1+S.infl+.02, y-NOW_YEAR), cap:Infinity});
+      if(k.college && y>=k.collegeStart && y<k.collegeStart+k.collegeYears) calls.push({type:"College", want:k.college*Math.pow(1+S.infl+S.collegeOver, y-NOW_YEAR), cap:Infinity});
       for(const g of goalList()){
         if(g.src!=="529") continue;
         const who = g.kid || (HH.kids[0]||{}).name;

@@ -161,7 +161,7 @@ details.kid529 .in{padding:0 14px 10px;overflow-x:auto}
   <div id="goalList"></div>
   <div class="acts"><button id="goalAdd">Add a goal</button><button id="goalReset">Back to my sheet's goals</button><span class="note" id="goalMsg"></span></div>
   <h3>Education, child by child</h3>
-  <p class="lede">Each 529 grows at 6%, takes its contributions until 18, then pays K-12 tuition (at most $20,000 a year by federal law), college and any 529 goal, in date order.</p>
+  <p class="lede" id="eduLede">Each 529 grows at the 529 return on the Plan tab, takes its contributions until 18, then pays K-12 tuition (at most $20,000 a year by federal law), college and any 529 goal, in date order.</p>
   <div id="eduList"></div>
 </section>
 
@@ -530,6 +530,8 @@ function drawPlan(){
     `<div class="lv"><label for="rsSel">Retirement state</label>${stateSelect("rsSel",S.retireState)}<output></output></div>`,
     leverRow("eqRet","Stock return (price, a year)",.03,.10,.005,"%",onLever),
     leverRow("infl","Inflation",.01,.05,.0025,"%",onLever),
+    leverRow("ret529","529 return (a year)",.02,.12,.005,"%",onLever),
+    leverRow("collegeOver","College costs above inflation",0,.04,.0025,"%",onLever),
     leverRow("cashFloor","Cash floor",0,500000,10000,"$",onLever),
     leverRow("horizon","Show the projection to",y+1,HH.planEnd,1,"y",onLever)
   ].join("");
@@ -657,6 +659,7 @@ function editGoals(){ if(!Array.isArray(S.goals)) S.goals=HH.goals.map(g=>Object
 function goalChanged(){ saveLevers(); recompute(); GOAL_MC=null; drawGoals(); }
 function drawGoals(){
   const G=goalList(), E=eduPlan(), T=bookTotals();
+  $("eduLede").textContent=`Each 529 grows at ${fmtP(S.ret529)} a year, takes its contributions until 18, then pays K-12 tuition (at most $20,000 a year by federal law), college and any 529 goal, in date order. College costs are today's dollars rising ${fmtP(S.infl+S.collegeOver)} a year. Change either on the Plan tab.`;
   const mc = G.some(g=>g.src==="portfolio") ? goalMC() : null;
   const cashAvail = T.cash - S.cashFloor;
   let portTot=0, taxTot=0, cashTot=0;
