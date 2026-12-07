@@ -615,3 +615,15 @@ test('version stamp: date version and build id, shown on the More page', () => {
   assert.ok(html.includes('>CIO Pilots v2027.01.15 (build abc123def0)</button>'));
   assert.ok(!html.includes('@@STAMP@@'));
 });
+
+test('Monte Carlo band carries the 5th, 45th, 55th and 95th percentiles, in order', () => {
+  const E = engine();
+  /* With no volatility every path is the same: v1 = (100,000 × e^(er) − 1,000), v2 = (v1 × e^(er) − 1,000).
+     er 5%: e^.05 = 1.05127110; v1 = 105,127.11 − 1,000 = 104,127.11; v2 = 104,127.11 × 1.05127110 = 109,465.82, − 1,000 = 108,465.82 */
+  const flat = E.mcPaths({ tot: 100000, er: 0.05, vol: 0, draws: [1000, 1000], paths: 50, seed: 1 });
+  for (const k of ['p5', 'p45', 'med', 'p55', 'p95']) { near(flat.band[1][k], 104127.11, 0.01); near(flat.band[2][k], 108465.82, 0.01); }
+  /* With volatility the band is ordered, and widens with time */
+  const r = E.mcPaths({ tot: 1e6, er: 0.06, vol: 0.15, draws: Array(20).fill(0), paths: 2000, seed: 7 });
+  r.band.slice(1).forEach(b => assert.ok(b.p5 < b.p10 && b.p10 < b.p45 && b.p45 < b.med && b.med < b.p55 && b.p55 < b.p90 && b.p90 < b.p95));
+  assert.ok(r.band[20].p95 - r.band[20].p5 > r.band[5].p95 - r.band[5].p5);
+});

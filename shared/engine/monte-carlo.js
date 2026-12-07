@@ -26,7 +26,7 @@ function mcPaths(job, onProgress){
   let ten=0, above=0, dead=0;
   for(let i=0;i<paths;i++){ const x=end[i]; if(x>=1e7) ten++; if(x>=tot) above++; if(x<=0) dead++; }
   return {
-    band:Array.from(cols, col=>({p10:q(col,.10),p25:q(col,.25),med:q(col,.50),p75:q(col,.75),p90:q(col,.90)})),
+    band:Array.from(cols, col=>({p5:q(col,.05),p10:q(col,.10),p25:q(col,.25),p45:q(col,.45),med:q(col,.50),p55:q(col,.55),p75:q(col,.75),p90:q(col,.90),p95:q(col,.95)})),
     med:q(end,.50), p10:q(end,.10), p90:q(end,.90),
     ten:ten/paths, above:above/paths, dead:dead/paths};
 }
