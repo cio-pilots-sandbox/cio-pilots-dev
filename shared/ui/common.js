@@ -254,6 +254,133 @@ function lineChart(opt){
   (opt.marks||[]).forEach(m=>{ g+=`<line x1="${X(m.x)}" x2="${X(m.x)}" y1="${pt}" y2="${H-pb}" stroke="var(--time)" stroke-dasharray="3 3"/><text class="ax" x="${X(m.x)+4}" y="${pt+10}">${esc(m.label)}</text>`; });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.label||"chart")}">${g}</svg>`;
 }
+/* Projected wealth by account, stacked, with a Monte Carlo cone. Tap or hover a year for the breakdown.
+   opt: {rows, mc:{med,lo,hi:{year:future $}, loLabel, hiLabel, coneLabel}|null, defl:(y)=>index, marks:[{age,label}], label}
+   rows carry y, age, pre, roth, tx, cash, total, united, seat, fleet (project()'s rows). With mc the stack's
+   top is the Monte Carlo median, split across accounts in the projection's proportions for that year.
+   The cone and today's / future dollars are kept on this phone for every chart. */
+var WC_KEY = "cio.public.wchart.v1";
+var WC_LAYERS = [
+  {k:"pre",  label:"Pre-tax 401(k) / IRA", c:"var(--s1)"},
+  {k:"roth", label:"Roth and HSA",         c:"var(--s2)"},
+  {k:"tx",   label:"Taxable brokerage",    c:"var(--s3)"},
+  {k:"cash", label:"Cash",                 c:"var(--s4)"}
+];
+function wcPrefs(){ return Object.assign({cone:true, real:true}, recall(WC_KEY)||{}); }
+function wcStage(r){
+  if(r.united>0) return (r.seat==="CA"?"Captain":"First Officer")+(r.fleet?" "+r.fleet:"");
+  return "Not flying";
+}
+function wcNiceMax(v){
+  if(!(v>0)) return 1;
+  const p=Math.pow(10, Math.floor(Math.log10(v))), m=v/p;
+  return (m<=1?1:m<=1.5?1.5:m<=2?2:m<=2.5?2.5:m<=3?3:m<=4?4:m<=5?5:m<=6?6:m<=8?8:10)*p;
+}
+function wealthChart(id, opt){
+  const host=$(id); if(!host) return;
+  host.__wc=opt; host.classList.add("wc");
+  if(!host.__wcInit){
+    host.__wcInit=true;
+    let t=null;
+    window.addEventListener("resize", ()=>{ clearTimeout(t); t=setTimeout(()=>{ if(host.__wc && host.offsetParent) wcDraw(host); }, 120); });
+  }
+  wcDraw(host);
+}
+function wcDraw(host){
+  const opt=host.__wc, P=wcPrefs(), rows=opt.rows||[];
+  if(!rows.length){ host.innerHTML=""; return; }
+  const M=opt.mc, C = P.cone && M ? M : null;
+  const f = r => P.real && opt.defl ? 1/opt.defl(r.y) : 1;
+  const layers = WC_LAYERS.filter(L=>rows.some(r=>r[L.k]>0.5));
+  let mix=null;                                  /* last year's account mix, for a year the projection is empty */
+  const pts = rows.map(r=>{
+    const k=f(r), own=layers.map(L=>Math.max(0,r[L.k])), sum=own.reduce((a,b)=>a+b,0);
+    if(sum>0) mix=own.map(v=>v/sum);
+    const top = M ? (M.med[r.y]||0) : sum, sh = mix || own.map((v,i)=>i===0?1:0);
+    let acc=0; const st=layers.map((L,i)=>{ const lo=acc; acc+=(M ? top*sh[i] : own[i])*k; return [lo,acc]; });
+    return {r, st, tot:acc, up:C?(C.hi[r.y]||0)*k:null, dn:C?(C.lo[r.y]||0)*k:null}; });
+
+  const W=Math.max(300, Math.round(host.clientWidth||700)), narrow=W<480;
+  const H=Math.round(Math.min(340, Math.max(230, W*.62))), pl=narrow?46:58, pr=narrow?8:14, pt=18, pb=28;
+  let ymax=0; pts.forEach(p=>ymax=Math.max(ymax, p.tot, p.up||0));
+  ymax=wcNiceMax(ymax*1.02);
+  const a0=rows[0].age, a1=rows[rows.length-1].age;
+  const X=a=>pl+(W-pl-pr)*(a-a0)/Math.max(1,a1-a0), Y=v=>pt+(H-pt-pb)*(1-v/ymax);
+  const fx=n=>n.toFixed(1);
+  let g="", mkLanes=0;
+  for(let i=0;i<=5;i++){ const v=ymax*i/5; g+=`<line class="gl" x1="${pl}" x2="${W-pr}" y1="${fx(Y(v))}" y2="${fx(Y(v))}"/><text class="ax" x="${pl-6}" y="${fx(Y(v)+4)}" text-anchor="end">${fmtK(v)}</text>`; }
+  const span=a1-a0, every = span>40 ? 10 : span>16 ? 5 : 2, ticks=[a0];
+  for(let a=Math.ceil((a0+1)/every)*every; a<a1; a+=every) if(a-a0>=every*.8 && a1-a>=every*.8) ticks.push(a);
+  if(a1>a0) ticks.push(a1);
+  ticks.forEach(a=>{ g+=`<text class="ax" x="${fx(X(a))}" y="${H-9}" text-anchor="middle">${a}</text>`; });
+  /* stacked areas, a thin surface-colored edge between them */
+  layers.forEach((L,i)=>{
+    const top=pts.map(p=>fx(X(p.r.age))+","+fx(Y(p.st[i][1]))).join(" ");
+    const bot=pts.slice().reverse().map(p=>fx(X(p.r.age))+","+fx(Y(p.st[i][0]))).join(" ");
+    g+=`<polygon points="${top} ${bot}" fill="${L.c}" opacity=".9" stroke="var(--card)" stroke-width="1" stroke-linejoin="round"/>`;
+  });
+  g+=`<polyline fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" points="${pts.map(p=>fx(X(p.r.age))+","+fx(Y(p.tot))).join(" ")}"/>`;
+  if(C){
+    g+=`<polyline fill="none" stroke="var(--ink2)" stroke-width="2" stroke-dasharray="6 4" points="${pts.map(p=>fx(X(p.r.age))+","+fx(Y(p.up))).join(" ")}"/>`;
+    g+=`<polyline fill="none" stroke="var(--mute)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round" points="${pts.map(p=>fx(X(p.r.age))+","+fx(Y(p.dn))).join(" ")}"/>`;
+  }
+  /* age markers; a label that would run into the one before it drops to the next line */
+  let mk="";
+  { let ends=[]; (opt.marks||[]).filter(m=>m.age>a0 && m.age<=a1).sort((a,b)=>a.age-b.age).forEach(m=>{
+      const x=X(m.age), w=m.label.length*6+8, right = x+w > W-pr;
+      const x0=right?x-w:x, x1=right?x:x+w;
+      let lane=0; while(ends[lane]!=null && ends[lane] > x0) lane++;
+      ends[lane]=x1;
+      mk+=`<line x1="${fx(x)}" x2="${fx(x)}" y1="${pt}" y2="${H-pb}" stroke="var(--time)" stroke-width="1" stroke-dasharray="3 3"/>`
+        +`<text class="mk" x="${fx(right?x-4:x+4)}" y="${pt-6-lane*13}" text-anchor="${right?"end":"start"}">${esc(m.label)}</text>`;
+    });
+    mkLanes=Math.max(0, ends.length-1);
+  }
+  g+=mk;
+  g+=`<g class="hv" style="display:none"><line x1="0" x2="0" y1="${pt}" y2="${H-pb}" stroke="var(--ink)" stroke-width="1"/><circle r="5" cx="0" cy="0" fill="var(--card)" stroke="var(--ink)" stroke-width="2"/></g>`;
+  g+=`<rect class="hit" x="${pl}" y="0" width="${W-pl-pr}" height="${H}" fill="transparent"/>`;
+
+  const leg = layers.map(L=>`<span><i style="background:${L.c}"></i>${esc(L.label)}</span>`).join("")
+    + (C?`<span><i class="dl"></i>${esc(M.hiLabel)}</span><span><i class="dl lo"></i>${esc(M.loLabel)}</span>`:"");
+  const ctl = (M?`<label><input type="checkbox" class="wc-cone" ${P.cone?"checked":""}>${esc(M.coneLabel)}</label>`:"")
+    + (opt.defl?`<div class="seg wc-r"><button type="button" data-r="1" class="${P.real?"on":""}">Today's $</button><button type="button" data-r="0" class="${P.real?"":"on"}">Future $</button></div>`:"");
+  host.innerHTML = `<div class="wc-ctl">${ctl}</div><div class="wc-leg">${leg}</div>`
+    + `<div class="wc-plot"><svg width="${W}" height="${H+mkLanes*13}" viewBox="0 ${-mkLanes*13} ${W} ${H+mkLanes*13}" role="img" aria-label="${esc(opt.label||"Projected wealth")}">${g}</svg>${narrow?"":'<div class="wc-tip" aria-live="polite"></div>'}</div>${narrow?'<div class="wc-tip wc-pin" aria-live="polite"></div>':""}`;
+
+  const q=s=>host.querySelector(s);
+  const cb=q(".wc-cone"); if(cb) cb.onchange=()=>{ store(WC_KEY, Object.assign(wcPrefs(), {cone:cb.checked})); wcDraw(host); };
+  host.querySelectorAll(".wc-r button").forEach(b=>b.onclick=()=>{ store(WC_KEY, Object.assign(wcPrefs(), {real:b.dataset.r==="1"})); wcDraw(host); });
+
+  const plot=q(".wc-plot"), svg=q("svg"), tip=q(".wc-tip"), hv=q(".hv");
+  const show = i => {
+    const p=pts[i], x=X(p.r.age);
+    hv.style.display=""; hv.querySelector("line").setAttribute("x1",x); hv.querySelector("line").setAttribute("x2",x);
+    const c=hv.querySelector("circle"); c.setAttribute("cx",x); c.setAttribute("cy",Y(p.tot));
+    const lines = layers.map((L,j)=>`<div class="r"><span><i style="background:${L.c}"></i>${esc(L.label)}</span><b>${fmt$(p.st[j][1]-p.st[j][0])}</b></div>`).join("")
+      + (C?`<div class="r cn" style="margin-top:4px"><span>${esc(M.hiLabel)}</span><b>${fmt$(p.up)}</b></div><div class="r cn"><span>${esc(M.loLabel)}</span><b>${fmt$(p.dn)}</b></div>`:"");
+    tip.innerHTML=`<div class="hd"><span>Age ${p.r.age} (${p.r.y})</span><em>${esc(wcStage(p.r))}</em></div>${lines}`
+      +`<div class="r tot"><span>${M?"Median":"Total"} (${P.real&&opt.defl?"today's $":"future $"})</span><b>${fmt$(p.tot)}</b></div>`;
+    tip.classList.add("on"); host.__wcAt=p.r.y;
+    if(narrow) return;                 /* on a phone the card sits under the chart, clear of the finger */
+    /* keep the card inside the chart, on the far side of the line from the finger */
+    const sc=plot.clientWidth/W, px=x*sc, tw=tip.offsetWidth;
+    let left = px > plot.clientWidth/2 ? px-tw-14 : px+14;
+    left=Math.max(0, Math.min(plot.clientWidth-tw, left));
+    tip.style.left=left+"px";
+  };
+  const hide = () => { if(narrow) return; hv.style.display="none"; tip.classList.remove("on"); };
+  const at = e => { const b=svg.getBoundingClientRect(), x=(e.clientX-b.left)*W/b.width;
+    const a=a0+(x-pl)/(W-pl-pr)*(a1-a0); let best=0; pts.forEach((p,i)=>{ if(Math.abs(p.r.age-a)<Math.abs(pts[best].r.age-a)) best=i; }); return best; };
+  svg.addEventListener("pointerdown", e=>show(at(e)));
+  svg.addEventListener("pointermove", e=>{ if(e.pointerType==="mouse" || e.buttons) show(at(e)); });
+  svg.addEventListener("pointerleave", e=>{ if(e.pointerType==="mouse") hide(); });
+  if(narrow){ /* the phone always shows one year: the one last tapped, else the last year flying, else the end */
+    const fly=(opt.marks||[]).find(m=>/flying/.test(m.label)), want=host.__wcAt || (fly ? rows[0].y+fly.age-a0 : 0);
+    let i=pts.findIndex(p=>p.r.y===want); if(i<0) i=pts.length-1; show(i);
+  }
+  if(!host.__wcDoc){ host.__wcDoc=true;
+    document.addEventListener("pointerdown", e=>{ if(!host.contains(e.target) && !host.querySelector(".wc-pin")){ const h=host.querySelector(".hv"), t=host.querySelector(".wc-tip"); if(h) h.style.display="none"; if(t) t.classList.remove("on"); } }); }
+}
 function registerSW(){
   if("serviceWorker" in navigator && location.protocol==="https:") navigator.serviceWorker.register("sw.js").catch(()=>{});
 }

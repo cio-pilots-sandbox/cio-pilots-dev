@@ -145,7 +145,7 @@ details.kid529 .in{padding:0 14px 10px;overflow-x:auto}
   <p class="lede">Move a lever and every page updates. Levers start from your Profile tab; moving one here doesn't change the sheet. Last year flying, days away, seat and fleet changes and pay raises are under More › Career options.</p>
   <div class="panel levers" id="levers"></div>
   <div class="acts"><button id="btnResetLv">Back to my Profile values</button></div>
-  <div class="chart" id="planChart"></div>
+  <div class="panel"><h3 style="margin-top:0">Where this is heading</h3><div class="chart" id="planChart"></div><p class="note" id="planChartNote"></p></div>
   <h3>Year by year</h3>
   <div class="scroll"><table id="planT"></table></div>
   <p class="note" id="planNote"></p>
@@ -204,9 +204,27 @@ details.kid529 .in{padding:0 14px 10px;overflow-x:auto}
 /*@@include divcal.js@@*/
 var BUILD = "public-12";
 var PROJ = null, MCQ = null, TAB = "home";
+var WEALTH_NOTE = "Investable wealth (529s, kids' accounts and real estate aren't in it). The top of the stack is the Monte Carlo median, from the same run as the Monte Carlo tab, split across your accounts in the plan's proportions for that year. The dashed lines are that run's percentiles. Tap or drag across the chart for any year. Today's $ takes out inflation at the Plan tab's rate.";
 var CLASS_COLOR = {US:"#2a6fd6",Intl:"#16946a",USBond:"#c28418",IntlBond:"#8a6d3b",PTP:"#e0622f",Cash:"#8a948f",PE:"#7a4fb5",Crypto:"#c8452f"};
 
-function recompute(){ PROJ = project(); MCQ = null; GOAL_MC = null; }
+function recompute(){ PROJ = project(); WMC = null; MCQ = null; GOAL_MC = null; }
+/* The wealth chart runs the Monte Carlo tab's own job (same paths, seed and plan), so its median matches
+   that tab year for year. The cone is a pair of the same run's percentiles. */
+var WMC = null, CONE_P = ["p5","p95"], CONE_N = {p5:"5th",p10:"10th",p45:"45th",p55:"55th",p90:"90th",p95:"95th"};
+function wealthMC(){
+  if(WMC) return WMC;
+  const r=mcPaths(mcJob({paths:S.paths||3000})), med={}, lo={}, hi={};
+  /* band[i] is reported against PROJ's year i, as on the Monte Carlo tab */
+  PROJ.rows.forEach((row,i)=>{ const b=r.band[i]; if(b){ med[row.y]=b.med; lo[row.y]=b[CONE_P[0]]; hi[row.y]=b[CONE_P[1]]; } });
+  const [l,h]=CONE_P.map(k=>CONE_N[k]);
+  return WMC={med, lo, hi, loLabel:`${l} percentile`, hiLabel:`${h} percentile`, coneLabel:`${l}–${h} percentile cone`};
+}
+function ageMarks(){
+  const fly=S.lastFly-HH.birthYear, m=[60,65].map(a=>({age:a, label:a===fly?`${a} · last year flying`:`Age ${a}`}));
+  if(fly!==60 && fly!==65 && fly<200) m.push({age:fly, label:"Last year flying"});
+  return m;
+}
+function drawWealth(id, rows, label){ wealthChart(id, {rows, label, mc:wealthMC(), defl:inflIdx, marks:ageMarks()}); }
 function draw(){
   $("who").innerHTML = isSample() ? `<span class="chip warn">Sample pilot</span>` : `<span class="chip">${esc(HH.name)} · ${esc(DATA.asOf||"")}</span>`;
   $("banner").innerHTML = sampleBanner();
@@ -239,10 +257,8 @@ function drawHome(){
   ].join("");
   drawNetWorth(NW);
   const rows=PROJ.rows.filter(x=>x.y<=Math.min(HH.planEnd, S.horizon+25));
-  $("homeChart").innerHTML = lineChart({xs:rows.map(x=>x.y), label:"Projected investable wealth",
-    series:[{pts:rows.map(x=>[x.y,x.total])},{pts:rows.map(x=>[x.y,x.real]),color:"var(--faint)",dash:1,w:1.5}],
-    marks:[{x:Math.min(S.lastFly,rows[rows.length-1].y),label:"stop flying"}]});
-  $("homeChartNote").textContent = "Solid: projected investable wealth in future dollars at the expected return. Dashed: the same in today's dollars. The Monte Carlo page shows the range around it.";
+  drawWealth("homeChart", rows, "Projected investable wealth by account");
+  $("homeChartNote").textContent = WEALTH_NOTE;
   const fl=[];
   const end=PROJ.rows[PROJ.rows.length-1];
   if(end.total<=0) fl.push(`<div class="flag">On the straight-line path the money runs out before ${end.y}. Lower spending or fly longer on the Plan tab.</div>`);
@@ -541,7 +557,7 @@ function drawPlan(){
 function onLever(){ recompute(); drawPlanBody(); }
 function drawPlanBody(){
   const rows=PROJ.rows.filter(r=>r.y<=S.horizon), chg=S.upgradeYear<9999 && rows.some(r=>r.y===S.upgradeYear && r.united>0);
-  $("planChart").innerHTML=lineChart({xs:rows.map(r=>r.y), label:"Projected wealth", series:[{pts:rows.map(r=>[r.y,r.total])},{pts:rows.map(r=>[r.y,r.real]),color:"var(--faint)",dash:1,w:1.5}]});
+  drawWealth("planChart", rows, "Projected wealth by account"); $("planChartNote").textContent = WEALTH_NOTE;
   $("planT").innerHTML=`<thead><tr><th>Year</th><th class="n">Age</th><th class="n">Airline</th><th class="n">Other</th><th class="n">Tax</th><th class="n">Spend</th><th class="n">Saved / drawn</th><th class="n">Investable</th></tr></thead><tbody>`+
     rows.map(r=>`<tr${chg&&r.y===S.upgradeYear?' class="grp"':''}><td>${r.y}</td><td class="n">${r.age}</td><td class="n">${r.united?fmtK(r.united+r.perDiem)+(r.payOver?" ✎":""):"–"}</td><td class="n">${fmtK(r.mil+r.va+r.ss+r.other+r.rmd)}</td><td class="n">${fmtK(r.tax)}</td><td class="n">${fmtK(r.spend)}</td><td class="n ${r.flow<0?"neg":"pos"}">${fmtK(r.flow)}</td><td class="n">${fmtK(r.total)}</td></tr>`).join("")+`</tbody>`;
   $("planNote").textContent = chg ? `Highlighted: ${S.upgradeYear}, ${ualChangeLabel()} (set in More › Career options). Airline includes per diem.` : "Airline includes per diem.";
