@@ -13,7 +13,7 @@ function engine() {
   const ctx = { console };
   vm.createContext(ctx);
   vm.runInContext(FILES.map(f => fs.readFileSync(path.join(ROOT, 'shared/engine', f), 'utf8')).join('\n') +
-    '\n;globalThis.E={buildBook,project,bookAttribution,mortgageIntFor,get NOW_YEAR(){return NOW_YEAR},netWorth,fedTax,stateTax,returnFor,fedAgi,ualYearPay,loadData,project,mcPaths,mcJob,bookTotals,get S(){return S},ualPerDiem,get UAL_PER_DIEM(){return UAL_PER_DIEM},get PAY_OVER(){return PAY_OVER},get HH(){return HH},eduPlan,goalsIn,SAMPLE,STATES,FED,plan401,limits};', ctx);
+    '\n;globalThis.E={buildBook,project,bookAttribution,mortgageIntFor,get NOW_YEAR(){return NOW_YEAR},netWorth,fedTax,stateTax,returnFor,fedAgi,ualYearPay,loadData,project,mcPaths,mcJob,bookTotals,get S(){return S},ualPerDiem,get UAL_PER_DIEM(){return UAL_PER_DIEM},get PAY_OVER(){return PAY_OVER},get EDU_OVER(){return EDU_OVER},schoolFor,schoolBase,get HH(){return HH},eduPlan,goalsIn,SAMPLE,STATES,FED,plan401,limits};', ctx);
   return ctx.E;
 }
 const near = (a, b, tol = 0.5) => assert.ok(Math.abs(a - b) <= tol, `${a} vs ${b}`);
@@ -227,6 +227,44 @@ test('529s grow at the stock return plus 1% and college costs rise with inflatio
   r = E.eduPlan().kids[0].rows[0];
   near(r.want, 11025);
   near(E.eduPlan().byYear[Y + 2].pots, 118810 - 11025);
+});
+
+test('school years edited on the phone replace the sheet\'s spans year by year until the sheet changes', () => {
+  const E = engine();
+  const D = JSON.parse(JSON.stringify(E.SAMPLE));
+  D.profile.inflation = 0;
+  D.profile.return529 = '0%';
+  D.profile.collegeOverInflation = 0;
+  const Y = new Date().getFullYear();
+  /* sheet: K-12 in Y+1 and Y+2 at 15,000; college Y+3..Y+6 at 40,000; 200,000 in the 529, no growth */
+  D.dependents = [{ name: 'Kid', birthYear: Y - 15, c529: 0, bal529: 200000, k12Tuition: 15000, k12Start: Y + 1, k12End: Y + 2,
+    collegeCost: 40000, collegeStart: Y + 3, collegeYears: 4 }];
+  D.goals = [];
+  E.loadData(D);
+  let k = E.eduPlan().kids[0];
+  /* by hand: 2 x 15,000 + 4 x 40,000 = 190,000 paid, 10,000 left */
+  near(k.paid, 190000);
+  near(k.pot, 10000);
+  /* edit: drop K-12 in Y+2 and college in Y+6, add a fifth college year in Y+7, K-12 now 18,000 and college 45,000 */
+  const kid = E.HH.kids[0];
+  E.EDU_OVER.kid = { base: E.schoolBase(kid), k12: 18000, college: 45000,
+    years: { [Y + 1]: 'K-12', [Y + 3]: 'College', [Y + 4]: 'College', [Y + 5]: 'College', [Y + 7]: 'College' } };
+  k = E.eduPlan().kids[0];
+  /* by hand: 18,000 + 4 x 45,000 = 198,000 from the 529, 2,000 left; nothing in Y+2 or Y+6 */
+  assert.deepEqual([...k.rows.map(r => r.y)], [Y + 1, Y + 3, Y + 4, Y + 5, Y + 7]);
+  near(k.paid, 198000);
+  near(k.pot, 2000);
+  assert.equal(E.schoolFor(kid).edited, true);
+  /* putting Y+6 back as well: six school years want more than the pot holds */
+  E.EDU_OVER.kid.years[Y + 6] = 'College';
+  k = E.eduPlan().kids[0];
+  near(k.short, 18000 + 5 * 45000 - 200000);   /* 243,000 wanted − 200,000 in the pot = 43,000 */
+  /* the sheet changes this child's college start: the edit lapses and the sheet's years come back */
+  D.dependents[0].collegeStart = Y + 4;
+  E.loadData(D);
+  assert.equal(E.schoolFor(E.HH.kids[0]).edited, false);
+  k = E.eduPlan().kids[0];
+  assert.deepEqual([...k.rows.map(r => r.y)], [Y + 1, Y + 2, Y + 4, Y + 5, Y + 6, Y + 7]);
 });
 
 test('a 529 goal larger than the pot sends the remainder to the portfolio', () => {

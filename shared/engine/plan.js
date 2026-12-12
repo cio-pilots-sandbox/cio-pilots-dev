@@ -11,6 +11,7 @@ var BOOK = [];            /* holdings: {acct, t, sh, px, mv, cb, div, c, bucket,
 var PROPERTY = [];        /* real estate: {name, owner, use, value, debt, rate, payment, payoff} */
 var S = {};               /* live levers */
 var PAY_OVER = {};        /* airline pay the pilot typed in, by year ({2026: 131000}); replaces the projection that year */
+var EDU_OVER = {};        /* school years edited on the phone, by child (lower-cased name); see schoolFor() */
 var NOW_YEAR = (typeof CIO_TODAY!=="undefined" && CIO_TODAY) ? CIO_TODAY.getFullYear() : new Date().getFullYear();
 
 /* ---------- profile parsing ---------- */
@@ -433,7 +434,26 @@ function kidPot(k){
   if(k.bal529>0) return k.bal529;
   return sum(BOOK.filter(r=>r.bucket==="edu" && String(r.owner||"").toLowerCase()===k.name.toLowerCase()), r=>r.mv);
 }
+/* A child's school years: {years:{2031:"K-12", 2037:"College", …}, k12, college, edited}. The sheet gives one K-12 span
+   (K-12 start to end year) and one college span (start year and number of years); the Goals tab can add or remove any
+   single year and change the yearly costs (today's dollars). An edit is kept in EDU_OVER[name] with the sheet's values
+   it was made against (base); once the sheet's spans or costs for that child change, the sheet wins again. */
+function schoolBase(k){ return [k.k12Start, k.k12End, k.k12, k.collegeStart, k.collegeYears, k.college].join("|"); }
+function schoolFromSheet(k){
+  const years={};
+  if(k.k12Start) for(let y=k.k12Start; y<=(k.k12End||k.k12Start); y++) years[y]="K-12";
+  for(let y=k.collegeStart; y<k.collegeStart+k.collegeYears; y++) years[y]="College";
+  return {years, k12:k.k12, college:k.college, edited:false};
+}
+function schoolFor(k){
+  const o=EDU_OVER && EDU_OVER[String(k.name).toLowerCase()];
+  if(!o || o.base!==schoolBase(k) || !o.years) return schoolFromSheet(k);
+  const years={};
+  for(const y in o.years) if(o.years[y]==="K-12" || o.years[y]==="College") years[+y]=o.years[y];
+  return {years, k12:num(o.k12, k.k12), college:num(o.college, k.college), edited:true};
+}
 function eduPlan(){
+  const SCH=HH.kids.map(schoolFor);
   const kids=HH.kids.map(k=>({name:k.name, start:kidPot(k), pot:kidPot(k), rows:[], short:0, paid:0}));
   const byYear={};
   for(let y=NOW_YEAR; y<=HH.planEnd; y++){
@@ -444,8 +464,9 @@ function eduPlan(){
       const c = k.c529>0 && y-k.birthYear<18 ? k.c529 : 0;
       K.pot+=c; yContrib+=c;
       const calls=[];
-      if(k.k12 && k.k12Start && y>=k.k12Start && y<=(k.k12End||k.k12Start)) calls.push({type:"K-12 tuition", want:k.k12*inflIdx(y), cap:K12_529_CAP});
-      if(k.college && y>=k.collegeStart && y<k.collegeStart+k.collegeYears) calls.push({type:"College", want:k.college*Math.pow(1+S.infl+S.collegeOver, y-NOW_YEAR), cap:Infinity});
+      const sc=SCH[i], school=sc.years[y];
+      if(school==="K-12" && sc.k12) calls.push({type:"K-12 tuition", want:sc.k12*inflIdx(y), cap:K12_529_CAP});
+      if(school==="College" && sc.college) calls.push({type:"College", want:sc.college*Math.pow(1+S.infl+S.collegeOver, y-NOW_YEAR), cap:Infinity});
       for(const g of goalList()){
         if(g.src!=="529") continue;
         const who = g.kid || (HH.kids[0]||{}).name;
