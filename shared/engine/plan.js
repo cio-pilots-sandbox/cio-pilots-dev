@@ -427,7 +427,8 @@ function goalsIn(y){
 /* Each child's 529, year by year: it grows at S.ret529, takes that year's contribution while the child is under 18,
    then pays K-12 tuition (at most $20,000 a year, the federal limit for K-12), college costs (today's dollars,
    grown at inflation plus S.collegeOver), and any
-   529-funded goal for that child. Whatever the pot cannot pay comes from the portfolio. */
+   529-funded goal for that child. Whatever the pot cannot pay comes from the portfolio. Each row's end is the pot
+   left after that draw (after the year's growth and contribution), so a year's last row shows its ending balance. */
 function kidPot(k){
   if(k.bal529>0) return k.bal529;
   return sum(BOOK.filter(r=>r.bucket==="edu" && String(r.owner||"").toLowerCase()===k.name.toLowerCase()), r=>r.mv);
@@ -455,7 +456,7 @@ function eduPlan(){
         const from529=Math.min(cl.want, cl.cap, Math.max(0,K.pot));
         K.pot-=from529;
         const short=cl.want-from529;
-        K.rows.push({y, type:cl.type, want:cl.want, from529, short, cap:cl.cap!==Infinity && cl.want>cl.cap});
+        K.rows.push({y, type:cl.type, want:cl.want, from529, short, end:K.pot, cap:cl.cap!==Infinity && cl.want>cl.cap});
         K.short+=short; K.paid+=from529; yShort+=short; yPaid+=from529;
       }
     });

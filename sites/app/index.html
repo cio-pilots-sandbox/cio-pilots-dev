@@ -47,6 +47,7 @@ details.kid529{background:var(--card);border:1px solid var(--rule);border-radius
 details.kid529 summary{cursor:pointer;padding:10px 14px;display:flex;justify-content:space-between;gap:10px;list-style:none}
 details.kid529 summary::-webkit-details-marker{display:none}
 details.kid529 .in{padding:0 14px 10px;overflow-x:auto}
+@media(max-width:480px){details.kid529 .in{padding:0 8px 10px} details.kid529 th{white-space:normal;vertical-align:bottom} details.kid529 th,details.kid529 td{padding:5px 4px} details.kid529 .wide{display:none}}
 #attrT td:first-child .note{margin-left:4px}
 #attrT tr.grp td,#sleeveT tr.grp td{font-size:12.5px;color:var(--mute);font-weight:600}
 </style>
@@ -730,8 +731,8 @@ function drawGoals(){
     const rows=K.rows;
     const capHit=rows.some(r=>r.cap);
     return `<details class="kid529"><summary><span><b>${esc(K.name)}</b> · ${fmtK(K.start)} in the 529 today</span><span class="${K.short>0?"neg":"pos"}">${K.short>0?fmtK(K.short)+" from portfolio":"fully funded"}</span></summary><div class="in">
-      ${rows.length ? `<table><thead><tr><th>Year</th><th>For</th><th class="n">Cost</th><th class="n">From 529</th><th class="n">From portfolio</th></tr></thead><tbody>${
-        rows.map(r=>`<tr><td>${r.y}</td><td>${esc(r.type)}</td><td class="n">${fmtK(r.want)}</td><td class="n">${fmtK(r.from529)}</td><td class="n ${r.short>0?"neg":""}">${r.short>0?fmtK(r.short):"–"}</td></tr>`).join("")}</tbody></table>` : `<p class="note">No K-12, college or 529 goals entered for ${esc(K.name)}.</p>`}
+      ${rows.length ? `<table><thead><tr><th>Year</th><th>For</th><th class="n">Cost</th><th class="n">From 529</th><th class="n">From portfolio</th><th class="n">529 left</th></tr></thead><tbody>${
+        rows.map(r=>`<tr><td>${r.y}</td><td>${r.type==="K-12 tuition"?`K-12<span class="wide"> tuition</span>`:esc(r.type)}</td><td class="n">${fmtK(r.want)}</td><td class="n">${fmtK(r.from529)}</td><td class="n ${r.short>0?"neg":""}">${r.short>0?fmtK(r.short):"–"}</td><td class="n">${fmtK(r.end)}</td></tr>`).join("")}</tbody></table>` : `<p class="note">No K-12, college or 529 goals entered for ${esc(K.name)}.</p>`}
       ${capHit?`<p class="note">K-12 tuition above $20,000 a year can't come from a 529 however large the balance, so that part is paid from the portfolio.</p>`:""}
       <p class="note">${fmtK(K.pot)} left in the 529 at the end of the plan.</p></div></details>`;
   }).join("") : `<p class="note">Add children on the Dependents tab of your sheet to see their 529s here.</p>`;
