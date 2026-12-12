@@ -566,13 +566,50 @@ function project(over){
       const total = tx+pre+roth+cash;
       rows.push({y, age:a, spouseAge:spouseAge(y), mortInt:base.itemized.mortgageInt, qd, nonqd, muni, muniIn, united:U.pay, unitedProj:U.proj||0, payOver:!!U.over, perDiem:U.perDiem||0, seat:U.seat, fleet:U.fleet, step:U.step, rate:U.rate, days:U.on?12*S.days:0,
         k401:P, mil:M.pay+O.mil, va:M.va+O.va, ss, other:O.wages+O.se+O.pension+O.rental+O.taxable+O.taxFree, rmd,
-        div, interest, spend, goals:G, fed:R.fed, state:R.state, tax:R.total, agi:R.agi, flow, sold, fromCash, fromPre, fromRoth,
+        div, interest, spend, goals:G, fed:R.fed, state:R.state, tax:R.total, agi:R.agi, taxIn:Object.assign({}, base, {ltcg:turnoverGain+extraGain, iraDist:rmd+fromPre}), flow, sold, fromCash, fromPre, fromRoth,
         tx, cb, pre, roth, cash, edu, total, real: total/inflIdx(y), netOut: need+fromPre+rmd, portTax, drag: pool0>0 ? portTax/pool0 : 0, contrib: P.pre+P.roth+P.aft+P.er});
     }
     return {rows, er:st.er, vol:st.vol, start:T.investable};
   } finally { S=saveS; }
 }
 function rowFor(y, proj){ const P=proj||project(); return P.rows.find(r=>r.y===y)||P.rows[0]; }
+
+/* ---------- compare another state (the Tax tab's card, as PIO's) ----------
+   A projection row's return (row.taxIn, the income and withdrawals as filed) priced in another state. Only the state
+   return changes; the federal return stays as filed (a state's tax moves the federal SALT deduction only when you
+   itemize). The projection isn't run again, so tax saved isn't spent or invested. */
+function stateOn(row, code, infl){
+  const St = returnFor(Object.assign({}, row.taxIn, {state:code, localRate:null}), row.y, infl).state;
+  return {code, name:St.name, ti:St.ti, tax:St.tax, local:St.local, total:St.total, note:St.note||""};
+}
+/* the year's state tax where you live (as the plan has it) beside `code`'s on the same income */
+function stateCompare(row, code, infl){
+  const St = row.state;
+  const mine = {code:St.code, name:St.name, ti:St.ti||0, tax:St.tax||0, local:St.local||0, total:St.total||0, note:St.note||""};
+  const other = stateOn(row, code, infl);
+  return {y:row.y, mine, other, diff:other.total-mine.total};
+}
+/* Every year of the plan in today's $: state tax as the plan has it (your state, then the retirement state after a move)
+   and as it would be living in `code` every year, on the same income and withdrawals. */
+function stateOverPlan(rows, code, infl){
+  let mine=0, other=0;
+  for(const r of rows){
+    const d = Math.pow(1+infl, Math.max(0, r.y-NOW_YEAR));
+    mine += (r.state.total||0)/d;
+    other += stateOn(r, code, infl).total/d;
+  }
+  return {mine, other, diff:other-mine, from:rows.length?rows[0].y:null, to:rows.length?rows[rows.length-1].y:null};
+}
+/* the picker: every state but `exclude`, by name, each with its state + local tax that year */
+function compareChoices(row, exclude, infl){
+  return STATE_CODES.filter(c=>c!==exclude).map(c=>({code:c, name:STATES[c].n, tax:stateOn(row, c, infl).total}))
+    .sort((a,b)=>a.name.localeCompare(b.name));
+}
+/* the state the card opens on: the retirement state when there is a move, else Florida (Texas for a Floridian) */
+function defaultCompare(state, retireState){
+  if(retireState && retireState!==state) return retireState;
+  return state==="FL" ? "TX" : "FL";
+}
 
 /* Monte Carlo job from the projection: start wealth, return, volatility and each year's net
    outflow (spending + tax − income), with plan contributions netted in. */

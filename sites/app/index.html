@@ -17,6 +17,7 @@
 <style>
 /*@@include ui/base.css@@*/
 /*@@include ui/divcal.css@@*/
+.cmp td:last-child{white-space:nowrap}
 .donut{display:grid;grid-template-columns:220px 1fr;gap:16px;align-items:center}
 @media(max-width:620px){.donut{grid-template-columns:1fr}}
 .donut svg{width:220px;height:220px;margin:0 auto;display:block;touch-action:manipulation}
@@ -138,9 +139,11 @@ details.kid529 .kh button{min-height:40px;font-size:14px}
     <div class="panel"><h3 style="margin-top:0">Federal</h3><div id="fedLines"></div></div>
     <div class="panel"><h3 style="margin-top:0" id="stH">State</h3><div id="stLines"></div></div>
   </div>
-  <h3>Same year, other states</h3>
-  <p class="lede">State income tax on this year's income if you lived somewhere else. Lowest first.</p>
-  <div class="scroll"><table id="cmpT"></table></div>
+  <h3>Compare another state</h3>
+  <p class="lede" id="cmpLede">Your income, taxed as if you lived in another state.</p>
+  <div class="lv"><label for="cmpSel">Compare with</label><select id="cmpSel"></select><output></output></div>
+  <div class="scroll"><table id="cmpT" class="cmp"></table></div>
+  <div id="cmpNotes"></div>
 </section>
 
 <!-- PLAN -->
@@ -537,21 +540,34 @@ function drawTax(){
     St.d529?taxLine("529 contributions", -St.d529,"sub"):"", taxLine(St.itemized?"Itemized deductions":"Standard deduction", -St.std,"sub"), St.vaItem&&St.vaItem.reduction?taxLine(`already cut by the Pease limit (AGI over ${fmtK(St.vaItem.thr)})`, fmt$(-St.vaItem.reduction),"sub"):"", St.ex?taxLine("Exemptions", -St.ex,"sub"):"",
     taxLine("Taxable income", St.ti,"tot"), St.credits?taxLine("Credits", -St.credits):"", taxLine("State tax", St.tax), St.local?taxLine("Local income tax (estimate)", St.local):"",
     taxLine("State total", St.total,"tot"), `<p class="note">${esc(S2.note||"")}</p>`].join("");
-  /* every state, same income */
-  const base=projReturn(S.year);
-  const list=STATE_CODES.map(c=>{ const R=Object.assign({}, base, {state:c, localRate:null}); return {c, t:returnFor(R, S.year, S.infl).state.total}; }).sort((a,b)=>a.t-b.t);
-  $("cmpT").innerHTML=`<thead><tr><th>State</th><th class="n">State + local tax</th><th class="n">vs ${St.code}</th><th>Military retired pay</th></tr></thead><tbody>`+
-    list.map(x=>`<tr${x.c===St.code?' style="font-weight:600"':""}><td>${STATES[x.c].n}</td><td class="n">${fmt$(x.t)}</td><td class="n ${x.t-St.total>0?"neg":"pos"}">${x.c===St.code?"–":(x.t-St.total>0?"+":"")+fmt$(x.t-St.total)}</td><td class="mute">${milShort(x.c)}</td></tr>`).join("")+`</tbody>`;
+  drawCompare(r, St);
+}
+/* compare another state: a card with a picker in place of the every-state table (as PIO, Aaron 11 Dec 2026) */
+var CMP = null, CMP_PLAN = null;
+function drawCompare(r, St){
+  const here=St.code, list=compareChoices(r, here, S.infl);
+  if(!CMP || CMP===here || !list.some(s=>s.code===CMP)) CMP=defaultCompare(S.state, S.retireState);
+  if(CMP===here) CMP=list[0].code;
+  $("cmpSel").innerHTML=list.map(s=>`<option value="${s.code}"${s.code===CMP?" selected":""}>${esc(s.name)} · ${fmt$(s.tax)} in ${S.year}</option>`).join("");
+  const C=stateCompare(r, CMP, S.infl);
+  /* every year of the plan doesn't change with the year shown: work it out once per projection and state */
+  if(!CMP_PLAN || CMP_PLAN.proj!==PROJ || CMP_PLAN.code!==CMP || CMP_PLAN.infl!==S.infl) CMP_PLAN={proj:PROJ, code:CMP, infl:S.infl, L:stateOverPlan(PROJ.rows, CMP, S.infl)};
+  const L=CMP_PLAN.L, a=C.mine, b=C.other;
+  const cls=d=>d< -0.5?"pos":d>0.5?"neg":"";
+  const sign=d=>Math.abs(d)<0.5?"–":(d>0?"+":"")+fmt$(d);
+  $("cmpLede").textContent=`${isSample()?"The sample pilot's":"Your"} ${S.year} income and withdrawals, taxed as if you lived in another state. The federal return stays as filed.`;
+  $("cmpT").innerHTML=`<thead><tr><th></th><th class="n">${esc(a.name)}</th><th class="n">${esc(b.name)}</th><th class="n">Difference</th></tr></thead><tbody>`+
+    `<tr><td>State taxable income</td><td class="n">${fmt$(a.ti)}</td><td class="n">${fmt$(b.ti)}</td><td></td></tr>`+
+    `<tr><td>State tax</td><td class="n">${fmt$(a.tax)}</td><td class="n">${fmt$(b.tax)}</td><td class="n">${sign(b.tax-a.tax)}</td></tr>`+
+    (a.local||b.local?`<tr><td>Local income tax (estimate)</td><td class="n">${fmt$(a.local)}</td><td class="n">${fmt$(b.local)}</td><td class="n">${sign(b.local-a.local)}</td></tr>`:"")+
+    (r.mil?`<tr><td>Military retired pay</td><td class="n mute">${milShort(a.code)}</td><td class="n mute">${milShort(b.code)}</td><td></td></tr>`:"")+
+    `<tr class="tot"><td>State total, ${S.year}</td><td class="n">${fmt$(a.total)}</td><td class="n">${fmt$(b.total)}</td><td class="n ${cls(C.diff)}">${sign(C.diff)}</td></tr>`+
+    `<tr class="tot"><td>Every year ${L.from}–${L.to}, today's $</td><td class="n">${fmtK(L.mine)}</td><td class="n">${fmtK(L.other)}</td><td class="n ${cls(L.diff)}">${Math.abs(L.diff)<500?"–":(L.diff>0?"+":"−")+fmtK(Math.abs(L.diff))}</td></tr></tbody>`;
+  const moved=S.retireState!==S.state;
+  $("cmpNotes").innerHTML=`<p class="note">${esc(b.name)}: ${esc(b.note||"no notes.")}</p>`+
+    `<p class="note">Every-year line: the same income and withdrawals each year${moved?`; yours follows your move to ${esc(STATES[S.retireState].n)} in ${S.retireStateYear}`:""}. The plan isn't re-run, so tax saved isn't spent or invested here.</p>`;
 }
 function milShort(c){ const m=STATES[c].mil||{}; return m.k==="na"?"no income tax":m.k==="full"?"exempt":m.k==="pct"?fmtP(m.pct,0)+" exempt":m.k==="cap"?(m.cap===Infinity?"exempt (income limit)":fmtK(m.cap)+" exempt"):"taxed"; }
-/* the return the plan builds for a year, re-created so it can be priced in any state */
-function projReturn(y){
-  const r=rowFor(y, PROJ), a=y-HH.birthYear, kidsAges=HH.kids.map(k=>y-k.birthYear);
-  return {status:HH.status, ages:[a, spouseAge(y)].filter(v=>v!=null), kids17:kidsAges.filter(x=>x<17).length, odc:kidsAges.filter(x=>x>=17&&x<=23).length, kidsAges,
-    wages:r.united-r.k401.pre+r.k401.mbca+otherIncome(y).wages, milPay:r.mil, milAge:a, pension:otherIncome(y).pension, iraDist:r.rmd, ss:r.ss,
-    interest:r.interest, qd:r.qd, nonqd:r.nonqd, muni:r.muni, muniIn:r.muniIn, ltcg:0, itemized:itemizedFor(y),
-    c529:HH.kids.filter(k=>k.c529>0&&y-k.birthYear<18).map(k=>({ben:k.name,amt:k.c529})), n529:HH.kids.length};
-}
 
 /* ---------- PLAN ---------- */
 function drawPlan(){
@@ -881,6 +897,7 @@ $("btnStamp").addEventListener("click", ()=>{
 $("btnSample").addEventListener("click", ()=>{ useSample(); try{ localStorage.removeItem(DIVCAL_KEY); }catch(e){} DIVCAL=dcNormalise(SAMPLE.divCalendar); recompute(); toast("Showing the sample pilot."); draw(); });
 $("btnResetLv").addEventListener("click", ()=>{ resetLevers(); recompute(); drawPlan(); toast("Levers reset to your Profile tab."); });
 $("taxYear").addEventListener("input", e=>{ S.year=+e.target.value; saveLevers(); drawTax(); });
+$("cmpSel").addEventListener("change", e=>{ CMP=e.target.value||null; drawTax(); });
 $("polSel").addEventListener("change", e=>{
   const was=curPolicy(); S.policy=e.target.value;
   if(S.policy==="Custom" && !POLICIES.Custom){ POLICIES.Custom=Object.assign({}, was); saveCustom(); }

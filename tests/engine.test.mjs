@@ -13,7 +13,7 @@ function engine() {
   const ctx = { console };
   vm.createContext(ctx);
   vm.runInContext(FILES.map(f => fs.readFileSync(path.join(ROOT, 'shared/engine', f), 'utf8')).join('\n') +
-    '\n;globalThis.E={buildBook,project,bookAttribution,mortgageIntFor,get NOW_YEAR(){return NOW_YEAR},netWorth,fedTax,stateTax,returnFor,fedAgi,ualYearPay,loadData,project,mcPaths,mcJob,bookTotals,get S(){return S},ualPerDiem,get UAL_PER_DIEM(){return UAL_PER_DIEM},get PAY_OVER(){return PAY_OVER},get EDU_OVER(){return EDU_OVER},schoolFor,schoolBase,get HH(){return HH},eduPlan,goalsIn,SAMPLE,STATES,FED,plan401,limits};', ctx);
+    '\n;globalThis.E={buildBook,project,bookAttribution,mortgageIntFor,get NOW_YEAR(){return NOW_YEAR},netWorth,fedTax,stateTax,returnFor,fedAgi,stateCompare,stateOverPlan,compareChoices,defaultCompare,ualYearPay,loadData,project,mcPaths,mcJob,bookTotals,get S(){return S},ualPerDiem,get UAL_PER_DIEM(){return UAL_PER_DIEM},get PAY_OVER(){return PAY_OVER},get EDU_OVER(){return EDU_OVER},schoolFor,schoolBase,get HH(){return HH},eduPlan,goalsIn,SAMPLE,STATES,FED,plan401,limits};', ctx);
   return ctx.E;
 }
 const near = (a, b, tol = 0.5) => assert.ok(Math.abs(a - b) <= tol, `${a} vs ${b}`);
@@ -668,4 +668,32 @@ test('Monte Carlo band carries the 5th, 45th, 55th and 95th percentiles, in orde
   const r = E.mcPaths({ tot: 1e6, er: 0.06, vol: 0.15, draws: Array(20).fill(0), paths: 2000, seed: 7 });
   r.band.slice(1).forEach(b => assert.ok(b.p5 < b.p10 && b.p10 < b.p45 && b.p45 < b.med && b.med < b.p55 && b.p55 < b.p90 && b.p90 < b.p95));
   assert.ok(r.band[20].p95 - r.band[20].p5 > r.band[5].p95 - r.band[5].p5);
+});
+
+test('compare another state: a pension in Arizona beside Texas, the year and every year of the plan', () => {
+  const E = engine();
+  /* Single, 70, a $60,000 pension, living in Texas (no income tax). Arizona: flat 2.5%, standard deduction $8,350 single
+     in 2026, taxes private pensions. 2026: taxable 60,000 - 8,350 = 51,650; tax 2.5% x 51,650 = 1,291.25.
+     2027 at 2% inflation: deduction 8,350 x 1.02 = 8,517; taxable 51,483; tax 1,287.075. */
+  const taxIn = base({ status: 'single', ages: [70], pension: 60000, state: 'TX' });
+  const tx = { code: 'TX', name: 'Texas', ti: 0, tax: 0, local: 0, total: 0 };
+  const r26 = { y: 2026, taxIn, state: tx }, r27 = { y: 2027, taxIn, state: Object.assign({}, tx, { total: 600 }) };
+  const C = E.stateCompare(r26, 'AZ', 0.02);
+  assert.equal(C.mine.name, 'Texas'); assert.equal(C.mine.total, 0);
+  assert.equal(C.other.name, 'Arizona');
+  near(C.other.ti, 51650, 0.01); near(C.other.total, 1291.25, 0.01); near(C.diff, 1291.25, 0.01);
+  /* every year in today's $: each year over 1.02^(year - this year) */
+  const d = y => Math.pow(1.02, Math.max(0, y - E.NOW_YEAR));
+  const L = E.stateOverPlan([r26, r27], 'AZ', 0.02);
+  near(L.mine, 600 / d(2027), 0.01);
+  near(L.other, 1291.25 / d(2026) + 1287.075 / d(2027), 0.01);
+  near(L.diff, L.other - L.mine, 1e-9);
+  assert.deepEqual([L.from, L.to], [2026, 2027]);
+  /* the picker: every state but yours (50 of 51 with DC), by name; opens on Florida, Texas for a Floridian, the move if any */
+  const ch = E.compareChoices(r26, 'TX', 0.02);
+  assert.equal(ch.length, 50); assert.ok(!ch.some(c => c.code === 'TX')); assert.equal(ch[0].name, 'Alabama');
+  near(ch.find(c => c.code === 'AZ').tax, 1291.25, 0.01);
+  assert.equal(E.defaultCompare('TX', 'TX'), 'FL');
+  assert.equal(E.defaultCompare('FL', null), 'TX');
+  assert.equal(E.defaultCompare('VA', 'TN'), 'TN');
 });
