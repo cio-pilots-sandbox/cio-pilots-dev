@@ -197,6 +197,8 @@ test('529: K-12 draws are capped at $20,000 a year; the rest and any 529 shortfa
   assert.equal(r.from529, 20000);
   assert.equal(r.short, 10000);
   near(E.eduPlan().byYear[Y + 1].pots, 106000 - 20000);
+  /* the Goals table's 529 balance column: 106,000 − 20,000 = 86,000 left after that year's draw */
+  near(r.end, 86000);
   /* the 10,000 lands in that year's spending */
   const withK12 = E.project().rows.find(x => x.y === Y + 1).spend;
   D.dependents[0].k12Tuition = 0; E.loadData(D);
@@ -217,6 +219,7 @@ test('529s grow at the stock return plus 1% and college costs rise with inflatio
   /* by hand: 100,000 x 1.06^2 = 112,360 in the pot; 10,000 x 1.03^2 = 10,609 of college */
   near(r.want, 10609);
   near(E.eduPlan().byYear[Y + 2].pots, 112360 - 10609);
+  near(r.end, 101751);
   /* Profile rows: 9% in the 529, college 2% above inflation: 100,000 x 1.09^2 = 118,810; 10,000 x 1.05^2 = 11,025 */
   D.profile.return529 = '9%';
   D.profile.collegeOverInflation = '2%';
@@ -238,6 +241,7 @@ test('a 529 goal larger than the pot sends the remainder to the portfolio', () =
   /* current year: no growth yet, so 50,000 from the 529 and 30,000 short */
   assert.equal(r.from529, 50000);
   assert.equal(r.short, 30000);
+  assert.equal(r.end, 0);
   assert.equal(E.goalsIn(Y).port, 0);
 });
 
