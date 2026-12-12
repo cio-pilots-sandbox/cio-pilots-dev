@@ -48,6 +48,21 @@ details.kid529 summary{cursor:pointer;padding:10px 14px;display:flex;justify-con
 details.kid529 summary::-webkit-details-marker{display:none}
 details.kid529 .in{padding:0 14px 10px;overflow-x:auto}
 @media(max-width:480px){details.kid529 .in{padding:0 8px 10px} details.kid529 th{white-space:normal;vertical-align:bottom} details.kid529 th,details.kid529 td{padding:5px 4px} details.kid529 .wide{display:none}}
+details.kid529 .kh{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 4px}
+details.kid529 .kh button{min-height:40px;font-size:14px}
+.tag{font-size:11.5px;font-weight:600;color:var(--blue);border:1px solid var(--blue);border-radius:999px;padding:1px 7px;margin-left:6px;white-space:nowrap}
+.school{border-top:1px solid var(--hair);margin-top:10px;padding-top:10px}
+.school .costs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.school .costs label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+.school .costs input{min-height:44px;font-size:16px;padding:6px 10px;text-align:right;font-variant-numeric:tabular-nums}
+.school .yrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:6px;margin:8px 0}
+.school .yrs button{min-height:52px;padding:4px 2px;display:grid;place-items:center;line-height:1.15;font-weight:600;font-variant-numeric:tabular-nums;
+  background:var(--card);color:var(--faint);border:1px dashed var(--rule);-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.school .yrs button small{font-size:11.5px;font-weight:500}
+.school .yrs button.k12{background:var(--blue);border:1px solid var(--blue);color:#fff}
+.school .yrs button.col{background:var(--green);border:1px solid var(--green);color:#fff}
+.school .yrs button.past{opacity:.55}
+.school .acts{display:flex;flex-wrap:wrap;gap:8px}
 #attrT td:first-child .note{margin-left:4px}
 #attrT tr.grp td,#sleeveT tr.grp td{font-size:12.5px;color:var(--mute);font-weight:600}
 </style>
@@ -673,6 +688,43 @@ function goalCost(g, y){
   const gross = amt/Math.max(.5, 1-gf*rate);
   return {amt, gross, tax:gross-amt};
 }
+/* ---------- school years (each child's K-12 and college years, edited on the Goals tab) ---------- */
+var EDU_EDIT=null;      /* the child (lower-cased name) whose school years are open for editing */
+function spans(ys){
+  const out=[]; ys.forEach(y=>{ const l=out[out.length-1]; if(l && y===l[1]+1) l[1]=y; else out.push([y,y]); });
+  return out.map(([a,b])=>a===b?`${a}`:`${a}–${b}`).join(", ");
+}
+function schoolSummary(sc){
+  const ys=Object.keys(sc.years).map(Number).sort((a,b)=>a-b), k=ys.filter(y=>sc.years[y]==="K-12"), c=ys.filter(y=>sc.years[y]==="College"), out=[];
+  if(k.length) out.push(`K-12 ${spans(k)} (${k.length} yr${k.length>1?"s":""}, ${sc.k12?fmtK(sc.k12)+"/yr":"no cost entered"})`);
+  if(c.length) out.push(`College ${spans(c)} (${c.length} yr${c.length>1?"s":""}, ${sc.college?fmtK(sc.college)+"/yr":"no cost entered"})`);
+  return (out.join(" · ") || "No school years.") + (sc.edited ? " Edited here; your sheet is unchanged." : " From your Dependents tab.");
+}
+function schoolEditor(kid, sc){
+  const ys=Object.keys(sc.years).map(Number);
+  const first=Math.min(Math.max(NOW_YEAR, kid.birthYear+4), ...ys), last=Math.max(kid.birthYear+26, first+7, ...ys);
+  let chips="";
+  for(let y=first; y<=last; y++){
+    const t=sc.years[y], cls=t==="K-12"?"k12":t==="College"?"col":"";
+    chips+=`<button type="button" data-y="${y}" class="${cls}${y<NOW_YEAR?" past":""}" aria-label="${y}, age ${y-kid.birthYear}: ${t||"no school"}">${y}<small>${t||"age "+(y-kid.birthYear)}</small></button>`;
+  }
+  const warn = ys.some(y=>sc.years[y]==="K-12") && !sc.k12 ? "K-12 years cost nothing until you enter a yearly cost. "
+    : ys.some(y=>sc.years[y]==="College") && !sc.college ? "College years cost nothing until you enter a yearly cost. " : "";
+  return `<div class="school">
+    <div class="costs"><label>K-12 a year (today's $)<input type="text" class="sk12" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0" value="${sc.k12?payMoney(sc.k12):""}"></label>
+      <label>College a year (today's $)<input type="text" class="scol" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0" value="${sc.college?payMoney(sc.college):""}"></label></div>
+    <p class="note">Tap a year to switch it: none → K-12 → College → none. ${warn}Edits stay on this phone and your sheet is unchanged; if you change ${esc(kid.name)}'s school years or costs on the Dependents tab, the sheet's version takes over again.</p>
+    <div class="yrs">${chips}</div>
+    <div class="acts"><button class="sDone primary">Done</button>${sc.edited?`<button class="sReset">Back to my sheet's years</button>`:""}</div></div>`;
+}
+/* Keep an edit only while it differs from the sheet, so a child edited back to the sheet's years drops the tag. */
+function saveSchool(kid, sc){
+  const base=schoolFromSheet(kid), same=a=>JSON.stringify(Object.keys(a).sort().map(y=>[y,a[y]]));
+  if(same(sc.years)===same(base.years) && sc.k12===base.k12 && sc.college===base.college) setEduOver(kid.name, null);
+  else setEduOver(kid.name, {base:schoolBase(kid), years:sc.years, k12:sc.k12, college:sc.college});
+  schoolChanged();
+}
+function schoolChanged(){ recompute(); GOAL_MC=null; drawGoals(); }
 function editGoals(){ if(!Array.isArray(S.goals)) S.goals=HH.goals.map(g=>Object.assign({}, g)); return S.goals; }
 function goalChanged(){ saveLevers(); recompute(); GOAL_MC=null; drawGoals(); }
 function drawGoals(){
@@ -727,15 +779,36 @@ function drawGoals(){
     : `<div class="flag ok">Cash covers the cash-funded goals with ${fmtK(cashAvail-cashTot)} to spare above the floor.</div>`);
   if(G.some(g=>g.src==="portfolio")) fl.push(`<div class="flag info">"Covered" means even the bad-case market (10th percentile of 1,000 paths) still holds more than the sale in that year.</div>`);
   $("goalFlags").innerHTML=fl.join("");
-  $("eduList").innerHTML = E.kids.length ? E.kids.map(K=>{
-    const rows=K.rows;
+  $("eduList").innerHTML = E.kids.length ? E.kids.map((K,ki)=>{
+    const rows=K.rows, kid=HH.kids[ki], sc=schoolFor(kid), editing=EDU_EDIT===kid.name.toLowerCase();
     const capHit=rows.some(r=>r.cap);
-    return `<details class="kid529"><summary><span><b>${esc(K.name)}</b> · ${fmtK(K.start)} in the 529 today</span><span class="${K.short>0?"neg":"pos"}">${K.short>0?fmtK(K.short)+" from portfolio":"fully funded"}</span></summary><div class="in">
+    return `<details class="kid529" data-ki="${ki}"${editing?" open":""}><summary><span><b>${esc(K.name)}</b> · ${fmtK(K.start)} in the 529 today${sc.edited?`<span class="tag">edited</span>`:""}</span><span class="${K.short>0?"neg":"pos"}">${K.short>0?fmtK(K.short)+" from portfolio":"fully funded"}</span></summary><div class="in">
       ${rows.length ? `<table><thead><tr><th>Year</th><th>For</th><th class="n">Cost</th><th class="n">From 529</th><th class="n">From portfolio</th><th class="n">529 left</th></tr></thead><tbody>${
         rows.map(r=>`<tr><td>${r.y}</td><td>${r.type==="K-12 tuition"?`K-12<span class="wide"> tuition</span>`:esc(r.type)}</td><td class="n">${fmtK(r.want)}</td><td class="n">${fmtK(r.from529)}</td><td class="n ${r.short>0?"neg":""}">${r.short>0?fmtK(r.short):"–"}</td><td class="n">${fmtK(r.end)}</td></tr>`).join("")}</tbody></table>` : `<p class="note">No K-12, college or 529 goals entered for ${esc(K.name)}.</p>`}
       ${capHit?`<p class="note">K-12 tuition above $20,000 a year can't come from a 529 however large the balance, so that part is paid from the portfolio.</p>`:""}
-      <p class="note">${fmtK(K.pot)} left in the 529 at the end of the plan.</p></div></details>`;
+      <p class="note">${fmtK(K.pot)} left in the 529 at the end of the plan.</p>
+      <div class="kh"><span class="note">${schoolSummary(sc)}</span>${editing?"":`<button class="sEdit">Edit school years</button>`}</div>
+      ${editing ? schoolEditor(kid, sc) : ""}</div></details>`;
   }).join("") : `<p class="note">Add children on the Dependents tab of your sheet to see their 529s here.</p>`;
+  document.querySelectorAll("#eduList details.kid529").forEach(el=>{
+    const kid=HH.kids[+el.dataset.ki], key=kid.name.toLowerCase();
+    el.addEventListener("toggle", ()=>{ if(!el.open && EDU_EDIT===key){ EDU_EDIT=null; } });
+    const ed=el.querySelector(".sEdit"); if(ed) ed.onclick=()=>{ EDU_EDIT=key; drawGoals(); };
+    const sch=el.querySelector(".school"); if(!sch) return;
+    sch.querySelector(".yrs").onclick=e=>{
+      const b=e.target.closest("button[data-y]"); if(!b) return;
+      const sc=schoolFor(kid), y=+b.dataset.y, now=sc.years[y];
+      if(!now) sc.years[y]="K-12"; else if(now==="K-12") sc.years[y]="College"; else delete sc.years[y];
+      saveSchool(kid, sc);
+    };
+    const cost=(cls, k)=>{ const inp=sch.querySelector(cls); inp.onchange=()=>{
+      const v=parsePay(inp.value), sc=schoolFor(kid);
+      if(Number.isNaN(v)){ toast("Type a yearly cost like 27000 or 27k."); inp.value=sc[k]?payMoney(sc[k]):""; return; }
+      sc[k]=v==null?0:Math.round(v); saveSchool(kid, sc); }; };
+    cost(".sk12","k12"); cost(".scol","college");
+    sch.querySelector(".sDone").onclick=()=>{ EDU_EDIT=null; drawGoals(); };
+    const rs=sch.querySelector(".sReset"); if(rs) rs.onclick=()=>{ setEduOver(kid.name, null); schoolChanged(); toast(`${kid.name}'s school years are back to your sheet.`); };
+  });
   document.querySelectorAll("#goalList .goal").forEach(el=>{
     const i=+el.dataset.i, set=(k,v)=>{ editGoals()[i][k]=v; goalChanged(); };
     el.querySelector(".gname").onchange=e=>set("name", e.target.value);
